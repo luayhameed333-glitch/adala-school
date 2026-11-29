@@ -2415,6 +2415,7 @@ A.studentCard = async code => {
   const s = await DB.get('students', code); if (!s) return;
   const c = S.classes.find(x => x.id === s.cls);
   const abs = (s.absences || []);
+  const sentF = (s.feed || []).filter(f => ['grade','summons','warn','behavior','result','cert'].includes(f.type)).slice().sort((a,b)=>b.at-a.at);
   openModal(s.name, `<div class="card" style="text-align:center;box-shadow:none;background:var(--soft)"><small class="muted">كود الطالب</small><div class="code-t" style="font-size:24px;font-weight:800;margin:4px 0">${fmtCode(code)}</div>
       <div class="btns"><button class="btn sm" onclick="navigator.clipboard?.writeText('${code}');toast('تم نسخ الكود')">${icon('clipboard', 'sm')}نسخ</button><button class="btn sm ok" id="shB" onclick="A.shareOne('${code}')">${icon('whatsapp', 'sm')}إرسال البطاقة (صورة)</button><button class="btn sm" onclick="A.printOne('${code}')">${icon('print', 'sm')}PDF / طباعة</button><button class="btn sm" onclick="A.closeModal();A.certOpen('${code}')">${icon('star', 'sm')}شهادة تقدير</button><button class="btn sm danger" onclick="A.changeCode('${code}')">${icon('refresh', 'sm')}تغيير الكود</button></div></div>
     <label class="f"><span>الاسم</span><input class="in" id="esn" value="${esc(s.name)}"></label>
@@ -2427,6 +2428,7 @@ A.studentCard = async code => {
     ${s.phone ? `<div class="btns" style="margin-bottom:12px"><a class="btn sm" href="tel:${esc(s.phone)}">${icon('phone', 'sm')}اتصال بولي الأمر</a></div>` : ''}
     <button class="btn block" style="margin-bottom:10px;border-color:var(--pri2);color:var(--pri2)" onclick="A.moveStu('${code}')">${icon('swap', 'sm')}نقل الطالب إلى شعبة أو صف آخر</button>
     <div class="btns"><button class="btn danger" onclick="A.delStudent('${code}')">${icon('trash', 'sm')}حذف</button><button class="btn pri" id="esb" onclick="A.saveStudent('${code}')">${icon('check', 'sm')}حفظ التعديل</button></div>
+    ${sentF.length ? `<div class="sec-t">الرسائل المُرسلة لولي الأمر (${sentF.length})</div><div class="card" style="padding:4px 14px">${sentF.slice(0,40).map(f=>sentRow(code,f)).join('')}</div>` : ''}
     ${abs.length ? `<div class="sec-t">سجل الغياب (${abs.length})</div>${abs.slice().reverse().map(a => `<div class="li"><div class="t"><b style="font-weight:500">${dayName(a.d)} ${fmtISO(a.d)}</b><small>${esc(a.subj || 'دوام عام')} · ${esc(a.by || '')}</small></div><button class="ib" style="color:var(--bad)" onclick="A.delAbs('${code}','${a.d}','${esc(a.subj || '')}')" aria-label="حذف">${icon('trash', 'sm')}</button></div>`).join('')}` : ''}`);
 };
 A.secOpts = cls => { const c = S.classes.find(x => x.id === cls); $('#ess').innerHTML = opt(c?.sections || []); };
@@ -2463,9 +2465,45 @@ A.delAbs = (code, d, subj) => busy(null, async () => {
   if (!await confirmBox('حذف هذا الغياب؟', { ok: 'حذف', danger: true })) return;
   const s = await DB.get('students', code);
   const absences = (s.absences || []).filter(a => !(a.d === d && (a.subj || '') === subj));
-  await DB.update('students', code, { absences, upd: now() });
+  const feed = (s.feed || []).filter(f => !(f.type === 'absence' && f.d === d && (f.subj || '') === subj));
+  await DB.update('students', code, { absences, feed, upd: now() });
   if (absences.length < absLimit()) await DB.del('alerts', code).catch(() => { });
   dropCache(); await log('حذف غياب', `${s.name} - ${d}`); toast('تم الحذف'); A.studentCard(code);
+});
+// ---------- تعديل/حذف ما أُرسل لولي الأمر (من صفحة الطالب) ----------
+function sentRow(code, f) {
+  const lbl = { grade: 'درجة', summons: 'استدعاء', warn: 'تنبيه', behavior: 'سلوك', result: 'نتيجة', cert: 'شهادة' }[f.type] || 'رسالة';
+  const edit = f.type === 'grade' ? `<button class="ib" onclick="A.editGrade('${code}','${f.id}')" aria-label="تعديل الدرجة">${icon('edit', 'sm')}</button>` : '';
+  return `<div class="li"><div class="t"><b style="font-weight:500">${lbl}</b><small>${esc(String(f.text || '')).slice(0, 90)}</small><small class="muted">${fmtDT(f.at)}</small></div>${edit}<button class="ib" style="color:var(--bad)" onclick="A.delSent('${code}','${f.id}')" aria-label="حذف">${icon('trash', 'sm')}</button></div>`;
+}
+A.delSent = (code, id) => busy(null, async () => {
+  const s = await DB.get('students', code); const it = (s.feed || []).find(f => f.id === id); if (!it) return;
+  if (!await confirmBox('حذف هذه الرسالة نهائياً من صفحة ولي الأمر؟', { ok: 'حذف', danger: true })) return;
+  const feed = (s.feed || []).filter(f => f.id !== id); const data = { feed, upd: now() };
+  if (it.type === 'grade' && it.subj != null && it.exam != null) data[`grades.${safeKey(it.subj)}.${safeKey(it.exam)}`] = { __op: 'del' };
+  if (it.type === 'summons' && it.sid) data.summons = (s.summons || []).filter(x => x.id !== it.sid);
+  await DB.update('students', code, data);
+  if (it.type === 'summons' && it.sid) await DB.del('summons', it.sid).catch(() => { });
+  dropCache(); await log('حذف رسالة لولي الأمر', `${s.name} - ${it.type}`); toast('تم الحذف'); A.studentCard(code);
+});
+A.editGrade = async (code, id) => {
+  const s = await DB.get('students', code); const it = (s.feed || []).find(f => f.id === id && f.type === 'grade'); if (!it) return;
+  const mx = it.max || 100;
+  openModal('تعديل الدرجة', `<p class="muted small" style="margin-top:0">${esc(it.subj || '')} · ${esc(it.exam || '')} · من ${mx}</p>
+    <label class="f"><span>الدرجة الصحيحة (أو «غ» للغياب)</span><input class="in" id="egv" inputmode="numeric" dir="ltr" value="${esc(String(it.v ?? ''))}"></label>
+    <button class="btn pri block" id="egb" style="margin-top:10px" onclick="A.editGradeSave('${code}','${id}')">${icon('check', 'sm')}حفظ وإبلاغ ولي الأمر</button>`);
+};
+A.editGradeSave = (code, id) => busy('#egb', async () => {
+  const s = await DB.get('students', code); const it = (s.feed || []).find(f => f.id === id && f.type === 'grade'); if (!it) return;
+  const mx = it.max || 100; const raw = val('egv').trim(); const isAbs = /^غ/.test(raw);
+  let v; if (isAbs) v = 'غ'; else { v = +toEn(raw); if (!isFinite(v) || v < 0 || v > mx) return toast(`أدخل درجة صحيحة بين 0 و ${mx}`, 'bad'); }
+  const sk = safeKey(it.subj), ek = safeKey(it.exam), t = now();
+  const g = { v, by: S.me.name, at: t }; if (mx !== 100) g.max = mx;
+  const txt = v === 'غ' ? `الطالب ${firstName(s.name)} كان غائباً عن امتحان ${it.subj} (${it.exam})` : `درجة الطالب ${firstName(s.name)} في مادة ${it.subj} (${it.exam}): ${gTxtW(g)} (بعد التصحيح)`;
+  const feed = (s.feed || []).map(f => f.id === id ? { ...f, v, text: txt, at: t, ...(mx !== 100 ? { max: mx } : {}) } : f);
+  await DB.update('students', code, { [`grades.${sk}.${ek}`]: g, feed, upd: t });
+  dropCache(); pushItems([{ code, body: txt }]); await log('تعديل درجة', `${s.name} - ${it.subj} ${it.exam}`);
+  toast('تم تعديل الدرجة وإبلاغ ولي الأمر', 'ok'); A.closeModal(); A.studentCard(code);
 });
 A.changeCode = code => busy(null, async () => {
   if (!await confirmBox('سيُولَّد كود جديد، ويُلغى الكود القديم فوراً من جميع الهواتف. يجب تسليم ولي الأمر البطاقة الجديدة.', { ok: 'تغيير الكود', danger: true })) return;
@@ -3169,10 +3207,38 @@ const COLLS = ['config', 'staff', 'classes', 'students', 'timetables', 'announce
 const subTabs = (key, tabs) => { tabs = tabs.filter(t => t[2] !== false); if (!tabs.find(t => t[0] === S[key])) S[key] = tabs[0][0];
   return tabs.length < 2 ? '' : `<div class="seg" style="margin-bottom:12px">${tabs.map(([k, t]) => `<button class="${S[key] === k ? 'on' : ''}" onclick="S.${key}='${k}';refresh()">${t}</button>`).join('')}</div>`; };
 ADM.school = async m => {
-  const tb = subTabs('scT', [['set', 'إعدادات المدرسة', can('settings')], ['bk', 'النسخ الاحتياطي', can('backup')]]);
+  const tb = subTabs('scT', [['set', 'إعدادات المدرسة', can('settings')], ['bk', 'النسخ الاحتياطي', can('backup')], ['links', 'روابط المشروع', S.me.role === 'admin']]);
   m.innerHTML = tb + '<div id="subBody"></div>'; const b = $('#subBody');
-  return S.scT === 'bk' ? ADM.backup(b) : schoolSettings(b);
+  return S.scT === 'bk' ? ADM.backup(b) : S.scT === 'links' ? projectLinks(b) : schoolSettings(b);
 };
+// ---------- روابط ومعلومات المشروع (للإدارة فقط) ----------
+async function projectLinks(m) {
+  m.innerHTML = loadingHTML();
+  const saved = (await DB.get('private', 'links').catch(() => null)) || {};
+  const d = {
+    repo: saved.repo ?? 'https://github.com/luayhameed333-glitch/adala-school',
+    app: saved.app ?? appBase(),
+    push: saved.push ?? pushUrl(),
+    firebase: saved.firebase ?? 'https://console.firebase.google.com/project/adala-school',
+    apk: saved.apk ?? (apkUrl() || ''),
+    pkg: saved.pkg ?? 'com.louay.adalaschool',
+    pid: saved.pid ?? 'adala-school',
+    notes: saved.notes ?? ''
+  };
+  const fields = [['repo', 'مستودع GitHub (الكود)'], ['app', 'رابط التطبيق'], ['push', 'خدمة الإشعارات (Apps Script)'], ['firebase', 'لوحة Firebase'], ['apk', 'رابط تحميل APK'], ['pkg', 'اسم الحزمة'], ['pid', 'معرّف مشروع Firebase']];
+  m.innerHTML = `<div class="alert warn" style="margin-bottom:12px">${icon('info', 'sm')} صفحة للإدارة فقط. لا تخزّن هنا كلمات السر أو ملف التوقيع (keystore) أو مفتاح الخدمة. واحتفظ بنسخة من هذه الروابط خارج التطبيق أيضاً للأمان.</div>
+    <div class="card">${fields.map(([k, lb]) => `<label class="f"><span>${lb}</span><input class="in" id="pl_${k}" dir="ltr" value="${esc(d[k] || '')}"></label>
+      <div class="btns" style="margin:-6px 0 12px">${/^https?:/.test(d[k] || '') ? `<a class="btn sm" href="${esc(d[k])}" target="_blank" rel="noopener">${icon('eye', 'sm')}فتح</a>` : ''}<button class="btn sm" type="button" onclick="A.copyLink('pl_${k}')">${icon('clipboard', 'sm')}نسخ</button></div>`).join('')}
+      <label class="f"><span>ملاحظات (اختياري)</span><textarea class="in" id="pl_notes">${esc(d.notes || '')}</textarea></label>
+      <button class="btn pri block" id="plB" style="margin-top:10px" onclick="A.saveLinks()">${icon('check', 'sm')}حفظ</button></div>`;
+}
+A.copyLink = id => { const v = val(id); if (!v) return; navigator.clipboard?.writeText(v); toast('تم النسخ'); };
+A.saveLinks = () => busy('#plB', async () => {
+  const keys = ['repo', 'app', 'push', 'firebase', 'apk', 'pkg', 'pid'];
+  const data = {}; keys.forEach(k => data[k] = val('pl_' + k).trim()); data.notes = val('pl_notes').trim();
+  await DB.set('private', 'links', data); await log('تحديث روابط المشروع', '');
+  toast('تم الحفظ', 'ok'); refresh();
+});
 ADM.staffnote = async m => {
   const tb = subTabs('snT', [['note', 'تبليغ الكادر'], ['cmp', 'نشاط الكادر في المنصة', can('staff')]]);
   m.innerHTML = tb + '<div id="subBody"></div>'; const b = $('#subBody');
