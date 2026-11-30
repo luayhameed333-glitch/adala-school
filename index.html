@@ -1141,7 +1141,7 @@ A.setTheme = t => { LS.set('adala_theme', t); applyTheme(); $$('#themeSeg button
 VIEWS.welcome = () => {
   NAV.length = 0;
   app().innerHTML = `<div class="welcome"><div class="w-flag" role="img" aria-label="منصة تكامل التربوية">
-    <div class="w-top"><button class="ib" onclick="A.settings()" aria-label="الإعدادات">${icon('settings')}</button></div>
+    <div class="w-top" style="justify-content:space-between"><button class="ib" onclick="A.settings()" aria-label="الإعدادات">${icon('settings')}</button><button class="ib" onclick="A.shareApp()" aria-label="مشاركة التطبيق">${icon('upload')}</button></div>
     <img class="brand-mark" src="${BRAND_LOGO}" alt="شعار منصة تكامل التربوية">
     <h2 class="brand-name">منصة تكامل التربوية</h2>
     <p class="brand-sub">نحو تواصلٍ تربويٍّ فاعلٍ ومتكامل بين المدرسة والأسرة</p></div>
@@ -1824,10 +1824,38 @@ A.sendReq = () => busy('#rqBtn', async () => {
 // ---------- طباعة بطاقات الكودات ----------
 const QR_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
 // الروابط الأصلية بدون مواقع تقصير: الأندرويد من Google Drive، والآيفون موقع المنصة نفسه
-const APK_URL = 'https://drive.google.com/file/d/1HWFI7PjrVoH3avf1eoItTaFTWBF4TdMb/view';
+const APK_URL = 'https://luayhameed333-glitch.github.io/adala-school/adala.apk';
 const apkUrl = () => { const u = String(S.school?.apkUrl ?? APK_URL).trim(); return /tinyurl\.com/i.test(u) ? APK_URL : u; };
 const IPHONE_URL = 'https://luayhameed333-glitch.github.io/adala-school/';
 const appBase = () => location.origin + location.pathname.replace(/index\.html$/, '');
+A.shareApp = () => openModal('مشاركة التطبيق', `<p class="muted small" style="margin-top:0">شارك التطبيق مع أولياء أمور ومدرّسين آخرين:</p>
+  <button class="btn ok block" onclick="A.shareKind('android')">${icon('upload', 'sm')}رابط الأندرويد (تحميل APK)</button>
+  <button class="btn block" style="margin-top:8px" onclick="A.shareFile()">${icon('upload', 'sm')}إرسال ملف APK مباشرة</button>
+  <button class="btn block" style="margin-top:8px" onclick="A.shareKind('iphone')">${icon('upload', 'sm')}رابط الآيفون</button>
+  <button class="btn block" style="margin-top:8px" onclick="A.shareKind('web')">${icon('upload', 'sm')}رابط فتح بالمتصفح</button>
+  <button class="btn pri block" style="margin-top:12px" onclick="A.shareKind('all')">${icon('upload', 'sm')}مشاركة كل الروابط</button>`);
+A.shareKind = async kind => {
+  const nm = 'منصة تكامل التربوية', a = apkUrl(), ip = IPHONE_URL, w = appBase();
+  let t;
+  if (kind === 'android') t = `حمّل تطبيق «${nm}» للأندرويد:\n${a}`;
+  else if (kind === 'iphone') t = `تطبيق «${nm}» للآيفون (افتح بسفاري ثم «إضافة إلى الشاشة الرئيسية»):\n${ip}`;
+  else if (kind === 'web') t = `افتح تطبيق «${nm}» من المتصفح:\n${w}`;
+  else t = `تطبيق «${nm}»\nللأندرويد (تحميل): ${a}\nللآيفون: ${ip}\nفتح بالمتصفح: ${w}`;
+  try { if (navigator.share) { await navigator.share({ title: nm, text: t }); return; } } catch (e) { return; }
+  navigator.clipboard?.writeText(t); toast('تم نسخ الروابط');
+};
+A.shareFile = async () => {
+  const nm = 'منصة تكامل التربوية';
+  try {
+    const r = await fetch(appBase() + 'adala.apk', { cache: 'no-store' });
+    if (!r.ok) throw 0;
+    const blob = await r.blob();
+    const file = new File([blob], `${nm}.apk`, { type: 'application/vnd.android.package-archive' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: nm, text: `تطبيق «${nm}»` }); return; }
+  } catch (e) { }
+  toast('سيُشارك رابط التنزيل بدل الملف');
+  A.shareKind('android');
+};
 function qrSVG(text) {
   try { const q = window.qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
   catch (e) { return ''; }
@@ -3221,20 +3249,23 @@ async function projectLinks(m) {
     push: saved.push ?? pushUrl(),
     firebase: saved.firebase ?? 'https://console.firebase.google.com/project/adala-school',
     apk: saved.apk ?? (apkUrl() || ''),
+    iphone: saved.iphone ?? IPHONE_URL,
+    pushproj: saved.pushproj ?? 'https://script.google.com/home/projects/1rXhpcgAdjNBHUY0f1SvtwF_WE6_IWkLUwmkWh_5S6l3gG_mRCaRHVbuX/edit',
     pkg: saved.pkg ?? 'com.louay.adalaschool',
     pid: saved.pid ?? 'adala-school',
     notes: saved.notes ?? ''
   };
-  const fields = [['repo', 'مستودع GitHub (الكود)'], ['app', 'رابط التطبيق'], ['push', 'خدمة الإشعارات (Apps Script)'], ['firebase', 'لوحة Firebase'], ['apk', 'رابط تحميل APK'], ['pkg', 'اسم الحزمة'], ['pid', 'معرّف مشروع Firebase']];
+  const fields = [['repo', 'مستودع GitHub (الكود)'], ['app', 'رابط الأندرويد (فتح بالمتصفح)'], ['apk', 'رابط APK (تحميل من درايف)'], ['iphone', 'رابط الآيفون (سفاري ← إضافة للشاشة)'], ['pushproj', 'مشروع الإشعارات Apps Script (للتعديل)'], ['push', 'خدمة الإشعارات (تشغيل exec)'], ['firebase', 'لوحة Firebase'], ['pkg', 'اسم الحزمة'], ['pid', 'معرّف مشروع Firebase']];
   m.innerHTML = `<div class="alert warn" style="margin-bottom:12px">${icon('info', 'sm')} صفحة للإدارة فقط. لا تخزّن هنا كلمات السر أو ملف التوقيع (keystore) أو مفتاح الخدمة. واحتفظ بنسخة من هذه الروابط خارج التطبيق أيضاً للأمان.</div>
     <div class="card">${fields.map(([k, lb]) => `<label class="f"><span>${lb}</span><input class="in" id="pl_${k}" dir="ltr" value="${esc(d[k] || '')}"></label>
-      <div class="btns" style="margin:-6px 0 12px">${/^https?:/.test(d[k] || '') ? `<a class="btn sm" href="${esc(d[k])}" target="_blank" rel="noopener">${icon('eye', 'sm')}فتح</a>` : ''}<button class="btn sm" type="button" onclick="A.copyLink('pl_${k}')">${icon('clipboard', 'sm')}نسخ</button></div>`).join('')}
+      <div class="btns" style="margin:-6px 0 12px">${/^https?:/.test(d[k] || '') ? `<a class="btn sm" href="${esc(d[k])}" target="_blank" rel="noopener">${icon('eye', 'sm')}فتح</a>` : ''}<button class="btn sm" type="button" onclick="A.copyLink('pl_${k}')">${icon('clipboard', 'sm')}نسخ</button><button class="btn sm" type="button" onclick="A.shareLink('pl_${k}')">${icon('upload', 'sm')}مشاركة</button></div>`).join('')}
       <label class="f"><span>ملاحظات (اختياري)</span><textarea class="in" id="pl_notes">${esc(d.notes || '')}</textarea></label>
       <button class="btn pri block" id="plB" style="margin-top:10px" onclick="A.saveLinks()">${icon('check', 'sm')}حفظ</button></div>`;
 }
 A.copyLink = id => { const v = val(id); if (!v) return; navigator.clipboard?.writeText(v); toast('تم النسخ'); };
+A.shareLink = async id => { const v = val(id); if (!v) return; try { if (navigator.share) { await navigator.share({ url: v }); return; } } catch (e) { return; } navigator.clipboard?.writeText(v); toast('تم النسخ (المشاركة غير متاحة)'); };
 A.saveLinks = () => busy('#plB', async () => {
-  const keys = ['repo', 'app', 'push', 'firebase', 'apk', 'pkg', 'pid'];
+  const keys = ['repo', 'app', 'apk', 'iphone', 'pushproj', 'push', 'firebase', 'pkg', 'pid'];
   const data = {}; keys.forEach(k => data[k] = val('pl_' + k).trim()); data.notes = val('pl_notes').trim();
   await DB.set('private', 'links', data); await log('تحديث روابط المشروع', '');
   toast('تم الحفظ', 'ok'); refresh();
