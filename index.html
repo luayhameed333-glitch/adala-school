@@ -591,7 +591,7 @@ function lev(a, b) {
 }
 // ---------- مطابقة ذكية: أسماء المواد والطلاب ----------
 // "رياضيات" = "الرياضيات"، "الإسلامية" = "التربية الإسلامية"، "انكليزي" = "اللغة الإنكليزية"...
-const SUBJ_SYN = { عربي: 'عربيه', انكليزي: 'انكليزيه', انجليزي: 'انكليزيه', انجليزيه: 'انكليزيه', انكلش: 'انكليزيه', دين: 'اسلاميه', اسلامي: 'اسلاميه', حاسبات: 'حاسوب', كمبيوتر: 'حاسوب', حاسبه: 'حاسوب', احيا: 'احياء', اجتماعيه: 'اجتماعيات', اجتماعي: 'اجتماعيات', فني: 'فنيه', رسم: 'فنيه', رياضيه: 'رياضه', بدنيه: 'رياضه', كيميا: 'كيمياء', فيزيا: 'فيزياء', وطنيه: 'وطنيه' };
+const SUBJ_SYN = { e: 'انكليزيه', en: 'انكليزيه', eng: 'انكليزيه', english: 'انكليزيه', انك: 'انكليزيه', انكلي: 'انكليزيه', f: 'فرنسيه', fr: 'فرنسيه', french: 'فرنسيه', فرنسي: 'فرنسيه', فيز: 'فيزياء', كيم: 'كيمياء', اسلام: 'اسلاميه', فلسفه: 'فلسفه', عربي: 'عربيه', انكليزي: 'انكليزيه', انجليزي: 'انكليزيه', انجليزيه: 'انكليزيه', انكلش: 'انكليزيه', دين: 'اسلاميه', اسلامي: 'اسلاميه', حاسبات: 'حاسوب', كمبيوتر: 'حاسوب', حاسبه: 'حاسوب', احيا: 'احياء', اجتماعيه: 'اجتماعيات', اجتماعي: 'اجتماعيات', فني: 'فنيه', رسم: 'فنيه', رياضيه: 'رياضه', بدنيه: 'رياضه', كيميا: 'كيمياء', فيزيا: 'فيزياء', وطنيه: 'وطنيه' };
 const SUBJ_DROP = new Set(['تربيه', 'لغه', 'ماده', 'مادة', 'درس']);
 function subjKey(x) {
   return normAr(x).split(' ').map(w => w.length > 3 && w.startsWith('ال') ? w.slice(2) : w).filter(w => w && !SUBJ_DROP.has(w)).map(w => SUBJ_SYN[w] || w).join(' ');
@@ -3639,7 +3639,7 @@ VIEWS.tables = async code => {
 const subjMatch = (cell, subj) => String(cell || '').split(/[\n/،,+]| و /).some(c => sameSubj(c, subj));
 async function myTimetable(force) {
   const key = 'adala_mytt_' + S.me.uid, c = LS.get(key, null);
-  if (!force && c && c.at > now() - 6 * 36e5 && c.sig === JSON.stringify(S.me.assign || [])) return c;
+  if (!force && c && c.at > now() - 6 * 36e5 && c.sig === (JSON.stringify(S.me.assign || []) + '|v2')) return c;
   const tts = await DB.list('timetables', [['kind', '==', 'week']]);
   const byId = Object.fromEntries(tts.map(t => [t._id, t]));
   const grid = {}, images = [], missing = [];
@@ -3658,7 +3658,7 @@ async function myTimetable(force) {
       });
     });
   }
-  const out = { at: now(), sig: JSON.stringify(S.me.assign || []), grid, images, missing, cols: cols || TT_DEFAULT.week().cols };
+  const out = { at: now(), sig: (JSON.stringify(S.me.assign || []) + '|v2'), grid, images, missing, cols: cols || TT_DEFAULT.week().cols };
   LS.set(key, out); return out;
 }
 const todayDay = () => ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][new Date().getDay()];
@@ -3668,6 +3668,15 @@ function myTodayBox(tt) {
   if (!l.length) return '';
   return `<div class="card" style="padding:12px 14px"><div class="row nw" style="margin-bottom:6px"><b class="grow">${icon('clock', 'sm')} حصصك اليوم · ${todayDay()}</b><button class="btn sm" onclick="A.tch('mytable')">جدولي</button></div>
     ${l.map(([j, xs]) => `<div class="row nw" style="padding:6px 0;border-top:1px solid var(--line)"><span class="tag">${esc(perLbl(tt.cols[+j + 1]) || 'الدرس ' + (+j + 1))}</span><span class="grow">${xs.map(x => `${esc(x.where)} <small class="muted">${esc(x.subj)}</small>`).join(' · ')}</span></div>`).join('')}</div>`;
+}
+// اختصار الصف: «الثالث المتوسط» ← 3، وإذا تشابه رقمان (رابع علمي ورابع أدبي) ← 4ع و 4د
+const ORD_N = { اول: 1, ثاني: 2, ثالث: 3, رابع: 4, خامس: 5, سادس: 6 };
+function clsNum(id) { const w = normAr(clsName(id)).split(' ').map(x => x.replace(/^ال/, '')); for (const x of w) if (ORD_N[x]) return ORD_N[x]; const d = w.join(' ').match(/\d+/); return d ? +d[0] : null; }
+function clsBranch(id) { const w = normAr(clsName(id)).split(' ').map(x => x.replace(/^ال/, '')).filter(x => !ORD_N[x]); const b = w[0] || ''; return b.startsWith('علم') ? 'ع' : b.startsWith('ادب') ? 'د' : b.slice(0, 1); }
+function clsShort(id, all = []) {
+  const n = clsNum(id); if (n == null) return clsName(id).split(' ')[0];
+  const clash = [...new Set(all)].some(o => o !== id && clsNum(o) === n);
+  return clash ? n + clsBranch(id) : String(n);
 }
 const TT_COLORS = ['blue', 'purple', 'teal', 'coral', 'pink', 'green', 'amber', 'red'];
 const shortCls = id => { const n = clsName(id); const w = n.split(' '); return w[0] + (w[1] ? ' ' + w[1][0] : ''); };
@@ -3682,7 +3691,7 @@ async function myWeek(m) {
   const tt = await myTimetable(true);
   const per = tt.cols.slice(1).map(perLbl), total = Object.values(tt.grid).reduce((a, d) => a + Object.keys(d).length, 0);
   const keys = combos().map(c => `${clsName(c.cls)} / ${c.sec}`), colOf = w => TT_COLORS[Math.max(0, keys.indexOf(w)) % TT_COLORS.length];
-  const shortOf = w => { const c = combos().find(c => `${clsName(c.cls)} / ${c.sec}` === w); return c ? c.sec : w; };
+  const shortOf = w => { const c = combos().find(c => `${clsName(c.cls)} / ${c.sec}` === w); return c ? clsShort(c.cls, combos().map(x => x.cls)) + ' ' + c.sec : w; };
   const td = todayDay(); S.ttDay ??= DAYS.includes(td) ? td : DAYS[0];
   S.myTT = { tt, per };
   const dayCount = d => Object.keys(tt.grid[d] || {}).length;
@@ -3694,7 +3703,7 @@ async function myWeek(m) {
     <div class="sec-t">نظرة على الأسبوع</div>
     <div class="card wk"><div class="wk-g" style="grid-template-columns:52px repeat(${per.length},minmax(0,1fr))"><span></span>${per.map((p, j) => `<span class="wk-h">${j + 1}</span>`).join('')}
       ${DAYS.map(d => `<span class="wk-d${d === td ? ' today' : ''}">${d}</span>${per.map((_, j) => { const xs = tt.grid[d]?.[j] || []; return xs.length ? `<span class="wk-c tc-${colOf(xs[0].where)}">${esc(shortOf(xs[0].where))}${xs.length > 1 ? '+' : ''}</span>` : '<span class="wk-c empty"></span>'; }).join('')}`).join('')}</div>
-      <div class="wk-l">${keys.filter((k, i) => keys.indexOf(k) === i).map(k => `<span class="wk-li"><i class="tc-${colOf(k)}"></i>${esc(k)}</span>`).join('')}</div><p class="hint" style="margin:6px 0 0">الحرف داخل المربع هو الشعبة، واللون يدل على الصف والشعبة. علامة + تعني أكثر من درس في الوقت نفسه.</p></div>
+      <div class="wk-l">${keys.filter((k, i) => keys.indexOf(k) === i).map(k => `<span class="wk-li"><i class="tc-${colOf(k)}"></i>${esc(k)}</span>`).join('')}</div><p class="hint" style="margin:6px 0 0">الرقم هو الصف والحرف هو الشعبة (مثلاً 3 أ = الثالث أ)، واللون يميّز كل شعبة. علامة + تعني أكثر من درس في الوقت نفسه.</p></div>
     <button class="btn block" style="margin-top:4px" onclick="A.myttPrint()">${icon('print', 'sm')}طباعة / PDF</button>
     ${tt.images.length ? `<div class="alert info" style="margin-top:12px"><h4>${icon('info', 'sm')}جداول بصيغة صورة</h4>هذه الشعب جدولها صورة، فلا يمكن استخراج دروسك منها تلقائياً:<div class="btns" style="margin-top:8px">${tt.images.map(x => `<button class="btn sm" onclick="A.ttView('${x.id}')">${esc(x.where)}</button>`).join('')}</div></div>` : ''}
     ${tt.missing.length ? `<p class="hint">لا يوجد جدول بعد لـ: ${tt.missing.map(esc).join('، ')}.</p>` : ''}`
@@ -4261,7 +4270,7 @@ const MONTHS_AR = ['كانون الثاني', 'شباط', 'آذار', 'نيسا�
 const ymName = ym => { const [y, m] = ym.split('-'); return MONTHS_AR[+m - 1] + ' ' + y; };
 const prevYM = ym => { const [y, m] = ym.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; };
 const avgN = l => l.length ? Math.round(l.reduce((a, b) => a + b, 0) / l.length * 10) / 10 : null;
-const docHead = title => `<div class="dh"><img src="${logoSrc()}" alt=""><div><b>${esc(schoolName())}</b><small>${esc(S.school?.year ? 'العام الدراسي ' + S.school.year : '')}</small></div></div><h2 class="dt">${title}</h2>`;
+const docHead = title => `<div class="dh"><img src="${logoSrc()}" alt=""> <div style="display:flex;flex-direction:column;gap:1mm"><b style="display:block">${esc(schoolName())}</b> ${S.school?.year ? `<small style="display:block">العام الدراسي ${esc(S.school.year)}</small>` : ''}</div></div> <h2 class="dt" style="display:block;clear:both;margin-top:3mm">${title}</h2>`;
 
 // ---------- ١. التقرير الشهري لولي الأمر ----------
 function monthData(s, ym) {
