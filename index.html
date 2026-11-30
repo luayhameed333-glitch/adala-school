@@ -1429,7 +1429,7 @@ async function gradesSection(m) {
     const pub = s.grades?.[sk]?.[ek]?.v;
     const v = draft && draft[s.code] != null ? draft[s.code] : (pub ?? '');
     const isAbs = v === 'غ';
-    return `<div class="gr"><span class="num">${i + 1}</span><span class="nm">${esc(s.name)}${noteTag(s)}${csMark(s)}${pub != null ? `<br><small class="muted">${gpAll()[`${s.code}|${sk}|${ek}`] ? `<span class="gst wait" data-k="${s.code}|${sk}|${ek}" title="بانتظار التأكيد">⏳</span>` : '<span class="gst ok" title="منشورة ومؤكدة">✓</span>'} المنشور: ${esc(gTxt(s.grades[sk][ek]))}</small>` : ''}</span>
+    return `<div class="gr"><span class="num">${i + 1}</span><span class="nm">${esc(s.name)}${noteTag(s)}${csMark(s)}${pub != null ? `<br><small class="muted">${gpAll()[`${s.code}|${sk}|${ek}`] ? `<span class="gst wait" data-k="${s.code}|${sk}|${ek}" title="بانتظار التأكيد">⏳</span>` : '<span class="gst ok" title="منشورة ومؤكدة">✓</span>'} المنشور: ${esc(gTxt(s.grades[sk][ek]))} · <a href="javascript:void 0" style="color:var(--bad);font-weight:700" onclick="A.delPubGrade('${s.code}')">حذف</a></small>` : ''}</span>
       <input class="g-in ${isAbs ? 'abs' : ''}" data-code="${s.code}" data-pub="${esc(pub ?? '')}" value="${esc(v)}" inputmode="decimal" enterkeyhint="next" autocomplete="off" aria-label="درجة ${esc(s.name)}">
       <button class="ab ${isAbs ? 'on' : ''}" data-code="${s.code}" title="غائب عن الامتحان">غ</button></div>`;
   }).join('');
@@ -1440,13 +1440,20 @@ async function gradesSection(m) {
   const ins = $$('.g-in', m);
   ins.forEach((inp, i) => {
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); (ins[i + 1] || inp).focus(); ins[i + 1]?.select(); } });
-    inp.addEventListener('input', () => { inp.value = toEn(inp.value); validateGrade(inp); });
+    inp.addEventListener('input', e => {
+      inp.value = toEn(inp.value); validateGrade(inp);
+      // الانتقال التلقائي: إذا اكتملت الدرجة (أي رقم إضافي يتجاوز الدرجة العظمى) ننتقل للطالب التالي
+      const v = inp.value.trim(), mx = S.gMax || 100;
+      if (e.inputType && !e.inputType.startsWith('insert')) return;
+      if (/^\d+$/.test(v) && +v <= mx && (v === '0' || +v * 10 > mx || v.length >= String(mx).length) && ins[i + 1]) { ins[i + 1].focus(); ins[i + 1].select(); }
+    });
     inp.addEventListener('focus', () => inp.select());
     validateGrade(inp);
   });
   $$('.ab', m).forEach(b => b.onclick = () => {
     const inp = b.previousElementSibling; const on = inp.value !== 'غ';
     inp.value = on ? 'غ' : ''; b.classList.toggle('on', on); validateGrade(inp);
+    if (on) { const nx = ins[ins.indexOf(inp) + 1]; if (nx) { nx.focus(); nx.select(); } }
   });
 }
 A.gMax = inp => {
@@ -1466,6 +1473,15 @@ function collectGrades() {
   $$('.g-in').forEach(i => { if (!validateGrade(i)) bad++; const v = i.value.trim(); if (v !== '') out[i.dataset.code] = v === 'غ' ? 'غ' : +v; });
   return { out, bad };
 }
+A.delPubGrade = code => busy(null, async () => {
+  const p = S.pick, sk = safeKey(p.subj), ek = safeKey(p.exam);
+  const st = await DB.get('students', code); if (!st || st.grades?.[sk]?.[ek] == null) return toast('لا توجد درجة منشورة');
+  if (!await confirmBox(`حذف درجة الطالب ${firstName(st.name)} في ${p.subj} (${p.exam}) نهائياً؟ ستُحذف من صفحة ولي الأمر أيضاً.`, { ok: 'حذف', danger: true })) return;
+  const feed = (st.feed || []).filter(f => !(f.type === 'grade' && f.subj === p.subj && f.exam === p.exam));
+  await DB.update('students', code, { [`grades.${sk}.${ek}`]: { __op: 'del' }, feed, upd: now() });
+  const d = LS.get(draftKey(p), null); if (d && d[code] != null) { delete d[code]; LS.set(draftKey(p), d); }
+  dropCache(); await log('حذف درجة', `${st.name} - ${p.subj} ${p.exam}`); toast('تم حذف الدرجة من ولي الأمر', 'ok'); refresh();
+});
 A.saveDraft = () => { const { out } = collectGrades(); LS.set(draftKey(S.pick), out); toast('تم حفظ المسودة في هذا الجهاز', 'ok'); };
 A.dropDraft = () => { LS.del(draftKey(S.pick)); refresh(); };
 A.publishGrades = () => busy('#pubBtn', async () => {
@@ -1474,7 +1490,7 @@ A.publishGrades = () => busy('#pubBtn', async () => {
   if (bad) return toast(`توجد ${bad} درجة غير صحيحة (يجب أن تكون بين 0 و${S.gMax})`, 'bad');
   const list = await sectionStudents(p.cls, p.sec);
   const sk = safeKey(p.subj), ek = safeKey(p.exam);
-  const rows = list.filter(s => out[s.code] != null && (String(out[s.code]) !== String(s.grades?.[sk]?.[ek]?.v ?? '') || (out[s.code] !== 'غ' && gMaxOf(s.grades?.[sk]?.[ek]) !== S.gMax))).map(s => ({ code: s.code, name: s.name, v: out[s.code] }));
+  const rows = list.filter(s => out[s.code] != null && (String(out[s.code]) !== String(s.grades?.[sk]?.[ek]?.v ?? '') || (out[s.code] !== 'غ' && gMaxOf(s.grades?.[sk]?.[ek]) !== S.gMax))).map(s => ({ code: s.code, name: s.name, v: out[s.code], ...(s.grades?.[sk]?.[ek]?.v != null ? { was: 1 } : {}) }));
   if (!rows.length) return toast('لا توجد درجات جديدة أو معدّلة للنشر');
   const empty = list.filter(s => (s.status || 'مستمر') === 'مستمر' && out[s.code] == null && s.grades?.[sk]?.[ek]?.v == null);
   const warn = empty.length ? `\n\n⚠️ ${empty.length} طالب بدون درجة: ${empty.slice(0, 8).map(s => firstName(s.name)).join('، ')}${empty.length > 8 ? '...' : ''}` : '';
@@ -1495,8 +1511,8 @@ async function applyGrades(subj, exam, rows, p = {}) {
   const finEx = exam === 'الدرجة النهائية' || exam === 'الامتحان النهائي', held = finEx && S.school?.holdBooks;
   const ops = rows.map(r => {
     const g = { v: r.v, by: S.me.name, at: t }; if (mx !== 100) g.max = mx;
-    const txt = r.v === 'غ' ? `الطالب ${firstName(r.name)} كان غائباً عن امتحان ${subj} (${exam})` : `درجة الطالب ${firstName(r.name)} في مادة ${subj} (${exam}): ${gTxtW(g)}`;
-    const fx = { subj, exam, v: r.v }; if (mx !== 100) fx.max = mx;
+    const txt = r.v === 'غ' ? `الطالب ${firstName(r.name)} كان غائباً عن امتحان ${subj} (${exam})` : `درجة الطالب ${firstName(r.name)} في مادة ${subj} (${exam}): ${gTxtW(g)}${r.was ? ' (بعد التعديل)' : ''}`;
+    const fx = { subj, exam, v: r.v, by: p.byName ? titled(p.byName) : myName() }; if (mx !== 100) fx.max = mx;
     if (held) fx.hold = 1; else pi.push({ code: r.code, body: txt });
     return { op: 'update', c: 'students', id: r.code, data: { [`grades.${sk}.${ek}`]: g, feed: UNION(feedItem('grade', txt, fx)), upd: t } };
   });
@@ -1755,7 +1771,7 @@ A.ntSet = (k, v) => { S.nt[k] = v; refresh(); };
 // صف تبليغ بالقائمة، ووياه زر «من شاهده؟»
 function annRow(a, extra = '') {
   return `<div class="li"><div class="t"><b>${esc(a.title)}${a.subj ? ' · ' + esc(a.subj) : ''}</b><small>${esc(scopeText(a.scope))}${a.byName ? ' · ' + esc(a.byName) : ''} · ${fmtDT(a.at)}</small><small>${esc(a.text).slice(0, 100)}</small>
-    <button class="btn sm" style="margin-top:6px;align-self:flex-start" onclick="A.annSeen('${a._id}')">${icon('eye', 'sm')}من شاهده؟</button></div>${extra}<button class="ib" style="color:var(--bad)" onclick="A.delAnn('${a._id}')" aria-label="حذف">${icon('trash', 'sm')}</button></div>`;
+    <button class="btn sm" style="margin-top:6px;align-self:flex-start" onclick="A.annSeen('${a._id}')">${icon('eye', 'sm')}من شاهده؟</button></div>${extra}<button class="ib" onclick="A.editAnn('${a._id}')" aria-label="تعديل">${icon('edit', 'sm')}</button><button class="ib" style="color:var(--bad)" onclick="A.delAnn('${a._id}')" aria-label="حذف">${icon('trash', 'sm')}</button></div>`;
 }
 function scopeText(sc = []) {
   if (sc.includes('all')) return 'كل المدرسة';
@@ -1807,6 +1823,17 @@ A.sendNotice = () => busy('#ntBtn', async () => {
   pushScope(S.nt.secs.map(k => 's:' + k), short(`${kind.t} · ${S.nt.subj}: ${text}`));
   await log('تبليغ بامتحان أو تحضير', `${kind.t} - ${S.nt.subj} - ${S.nt.secs.length} شعبة`);
   S.nt = null; toast('وصل التبليغ إلى أولياء أمور الشعب المختارة', 'ok'); refresh();
+});
+A.editAnn = async id => {
+  const a = await DB.get('announcements', id); if (!a) return toast('التبليغ غير موجود');
+  openModal('تعديل التبليغ', `<p class="muted small" style="margin-top:0">${esc(a.title || '')}${a.subj ? ' · ' + esc(a.subj) : ''}</p>
+    <label class="f"><span>نص التبليغ</span><textarea class="in" id="eaT" style="min-height:140px">${esc(a.text || '')}</textarea></label>
+    <button class="btn pri block" id="eaB" style="margin-top:10px" onclick="A.editAnnSave('${id}')">${icon('check', 'sm')}حفظ التعديل</button>`);
+};
+A.editAnnSave = id => busy('#eaB', async () => {
+  const text = val('eaT').trim(); if (!text) return toast('اكتب نص التبليغ', 'bad');
+  await DB.update('announcements', id, { text, edited: now() });
+  dropCache(); await log('تعديل تبليغ', text.slice(0, 80)); A.closeModal(); toast('تم تعديل التبليغ عند أولياء الأمور', 'ok'); refresh();
 });
 A.delAnn = async id => { if (!await confirmBox('حذف هذا التبليغ؟ سيختفي من صفحات أولياء الأمور.', { ok: 'حذف', danger: true })) return; await busy(null, () => DB.del('announcements', id)); refresh(); };
 
@@ -3882,7 +3909,8 @@ VIEWS.child = async code => {
   $('.bar-t').innerHTML = `<b>${esc(s.name)}</b><small>${esc(clsName(s.cls))} / ${esc(s.sec)} · ${esc(schoolName())}</small>`;
   const seen = LS.get(seenKey(code), 0);
   const smap = Object.fromEntries((s.summons || []).map(x => [x.id, x]));
-  const items = [...(s.feed || []).filter(it => !feedHidden(it, s)), ...ann.map(a => ({ id: a._id, type: 'notice', text: a.text, title: a.title, subj: a.subj, at: a.at, by: a.byName }))].sort((a, b) => b.at - a.at);
+  const gSeen = new Set();
+  const items = [...(s.feed || []).filter(it => !feedHidden(it, s)).sort((a, b) => b.at - a.at).filter(it => { if (it.type !== 'grade' || it.subj == null) return true; const k = it.subj + '|' + it.exam; if (gSeen.has(k)) return false; gSeen.add(k); return true; }), ...ann.map(a => ({ id: a._id, type: 'notice', text: a.text, title: a.title, subj: a.subj, at: a.at, by: a.byName, edited: a.edited }))].sort((a, b) => b.at - a.at);
   const pinned = (s.summons || []).filter(x => x.status === 'sent');
   const abs = (s.absences || []).length;
   const render = it => {
@@ -3896,7 +3924,7 @@ VIEWS.child = async code => {
     if (it.type === 'warn' && it.title) body = `<b style="display:block;margin-bottom:4px;color:var(--bad)">${esc(it.title)} بالغياب</b><div class="letter">${esc(it.text)}</div>`;
     if (it.type === 'counsel') body = `<b style="display:block;margin-bottom:4px">المرشد التربوي</b>` + body + `<button class="btn sm" style="margin-top:8px" onclick="go('counsel','${code}')">${icon('msg', 'sm')}فتح المحادثة</button>`;
     if (it.type === 'cert') body = `<b style="display:block;margin-bottom:4px;color:var(--gold)">شهادة تقدير 🏅</b>` + body + `<button class="btn sm" style="margin-top:8px" onclick="A.certView('${code}','${it.id}')">${icon('eye', 'sm')}عرض الشهادة</button>`;
-    if (it.type === 'notice') body = `<b style="display:block;margin-bottom:4px">${esc(it.title || 'تبليغ')}${it.subj ? ' · ' + esc(it.subj) : ''}</b>` + body;
+    if (it.type === 'notice') body = `<b style="display:block;margin-bottom:4px">${esc(it.title || 'تبليغ')}${it.subj ? ' · ' + esc(it.subj) : ''}${it.edited ? ' <span class="tag">مُعدَّل</span>' : ''}</b>` + body;
     if (it.type === 'summons') {
       const sm = smap[it.sid] || {};
       body = `<b style="display:block;margin-bottom:4px;color:var(--bad)">استدعاء ولي الأمر</b><div class="letter">${esc(it.text)}</div>
@@ -3905,7 +3933,7 @@ VIEWS.child = async code => {
     }
     return `<div class="card" style="padding:14px;${isNew ? 'border-color:var(--pri2);border-width:1.5px' : ''}"><div class="row nw" style="align-items:flex-start;gap:12px">
       <span class="num" style="width:40px;height:40px;border-radius:12px;background:color-mix(in srgb,var(--${color === 'pri' ? 'pri2' : color}) 14%,transparent);color:var(--${color === 'pri' ? 'pri2' : color})">${icon(ic)}</span>
-      <div class="grow">${body}<small class="muted" style="display:block;margin-top:6px">${isNew ? '<span class="tag bad" style="margin-inline-end:6px">جديد</span>' : ''}${ago(it.at)}${it.by && ['behavior', 'cert', 'notice'].includes(it.type) ? ` · من: ${esc(it.by)}` : ''}</small></div></div></div>`;
+      <div class="grow">${body}<small class="muted" style="display:block;margin-top:6px">${isNew ? '<span class="tag bad" style="margin-inline-end:6px">جديد</span>' : ''}${ago(it.at)}</small>${it.by && ['grade', 'behavior', 'cert', 'notice'].includes(it.type) ? `<div style="margin-top:8px;padding-top:6px;border-top:1px dashed var(--line,#ccc);font-size:13px;font-weight:600;color:var(--pri2)">${icon('edit', 'sm')} مُرسلة من: ${esc(it.by)}</div>` : ''}</div></div></div>`;
   };
   const others = k.filter(x => x.code !== code);
   const switcher = others.length ? `<div class="chips" style="margin-bottom:12px"><span class="small muted" style="align-self:center">أبنائي:</span><button class="chip on">${esc(firstName(s.name))}</button>${others.map(x => `<button class="chip" onclick="replace('child','${x.code}')">${esc(firstName(x.name))}</button>`).join('')}</div>` : '';
