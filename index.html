@@ -1831,7 +1831,6 @@ const IPHONE_URL = 'https://luayhameed333-glitch.github.io/adala-school/';
 const appBase = () => location.origin + location.pathname.replace(/index\.html$/, '');
 A.shareApp = () => openModal('مشاركة التطبيق', `<p class="muted small" style="margin-top:0">شارك التطبيق مع أولياء أمور ومدرّسين آخرين:</p>
   <button class="btn ok block" onclick="A.shareKind('android')">${icon('upload', 'sm')}رابط الأندرويد (تحميل APK)</button>
-  <button class="btn block" style="margin-top:8px" onclick="A.shareFile()">${icon('upload', 'sm')}إرسال ملف APK مباشرة</button>
   <button class="btn block" style="margin-top:8px" onclick="A.shareKind('iphone')">${icon('upload', 'sm')}رابط الآيفون</button>
   <button class="btn block" style="margin-top:8px" onclick="A.shareKind('web')">${icon('upload', 'sm')}رابط فتح بالمتصفح</button>
   <button class="btn pri block" style="margin-top:12px" onclick="A.shareKind('all')">${icon('upload', 'sm')}مشاركة كل الروابط</button>`);
