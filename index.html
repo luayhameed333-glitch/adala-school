@@ -724,14 +724,26 @@ const retriable = e => RETRY_CODES.includes(String(e?.code || '').replace(/^fire
 const OB_KEY = 'adala_outbox';
 const obList = () => LS.get(OB_KEY, []);
 function obAdd(ops) { const q = obList(); q.push({ id: uid(), ops, slot: S.slot || 'admin', at: now() }); LS.set(OB_KEY, q); obBadge(); }
+// Firestore ما يقبل مصفوفة داخل مصفوفة (مثل صفوف الجدول)، فنغلّفها عند الحفظ ونرجعها عند القراءة
+const isPlain = v => v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;
+function nestEnc(v, inArr) {
+  if (Array.isArray(v)) { const a = v.map(x => nestEnc(x, true)); return inArr ? { __arr: a } : a; }
+  if (isPlain(v)) { const o = {}; for (const k in v) o[k] = nestEnc(v[k], false); return o; }
+  return v;
+}
+function nestDec(v) {
+  if (Array.isArray(v)) return v.map(nestDec);
+  if (isPlain(v)) { const ks = Object.keys(v); if (ks.length === 1 && ks[0] === '__arr' && Array.isArray(v.__arr)) return v.__arr.map(nestDec); const o = {}; for (const k of ks) o[k] = nestDec(v[k]); return o; }
+  return v;
+}
 function rawCommit(ops, db = FB.db) {
   return (async () => {
     for (let i = 0; i < ops.length; i += 400) {
       const wb = FB.fs.writeBatch(db);
       for (const o of ops.slice(i, i + 400)) {
         const r = FB.fs.doc(db, o.c, o.id);
-        if (o.op === 'set') wb.set(r, o.data);
-        else if (o.op === 'update') { const a = fsArgs(o.data); wb.update(r, a[0], a[1], ...a.slice(2)); }
+        if (o.op === 'set') wb.set(r, nestEnc(o.data));
+        else if (o.op === 'update') { const a = fsArgs(nestEnc(o.data)); wb.update(r, a[0], a[1], ...a.slice(2)); }
         else wb.delete(r);
       }
       await wb.commit();
@@ -800,7 +812,7 @@ const FireDB = {
   async get(c, id) {
     const r = this.ref(c, id);
     const s = await fastRead(() => FB.fs.getDocFromServer(r), () => FB.fs.getDocFromCache(r), () => FB.fs.getDoc(r));
-    return s.exists() ? s.data() : null;
+    return s.exists() ? nestDec(s.data()) : null;
   },
   async set(c, id, data) { await send([{ op: 'set', c, id, data }]); },
   async update(c, id, patch) { await send([{ op: 'update', c, id, data: patch }]); },
@@ -808,7 +820,7 @@ const FireDB = {
   async list(c, filters = []) {
     const q = FB.fs.query(FB.fs.collection(FB.db, c), ...filters.map(f => FB.fs.where(f[0], f[1], f[2])));
     const s = await fastRead(() => FB.fs.getDocsFromServer(q), () => FB.fs.getDocsFromCache(q), () => FB.fs.getDocs(q));
-    return s.docs.map(d => ({ ...d.data(), _id: d.id }));
+    return s.docs.map(d => ({ ...nestDec(d.data()), _id: d.id }));
   },
   async add(c, data) { const id = uid(); await this.set(c, id, data); return id; },
   async batch(ops) { await send(ops); }
