@@ -1824,7 +1824,7 @@ A.sendReq = () => busy('#rqBtn', async () => {
 // ---------- طباعة بطاقات الكودات ----------
 const QR_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
 // الروابط الأصلية بدون مواقع تقصير: الأندرويد من Google Drive، والآيفون موقع المنصة نفسه
-const APK_URL = 'https://luayhameed333-glitch.github.io/adala-school/adala.apk';
+const APK_URL = 'https://luayhameed333-glitch.github.io/adala-school/%D8%AA%D9%83%D8%A7%D9%85%D9%84.apk';
 const apkUrl = () => { const u = String(S.school?.apkUrl ?? APK_URL).trim(); return /tinyurl\.com/i.test(u) ? APK_URL : u; };
 const IPHONE_URL = 'https://luayhameed333-glitch.github.io/adala-school/';
 const appBase = () => location.origin + location.pathname.replace(/index\.html$/, '');
@@ -1847,7 +1847,7 @@ A.shareKind = async kind => {
 A.shareFile = async () => {
   const nm = 'منصة تكامل التربوية';
   try {
-    const r = await fetch(appBase() + 'adala.apk', { cache: 'no-store' });
+    const r = await fetch(appBase() + '%D8%AA%D9%83%D8%A7%D9%85%D9%84.apk', { cache: 'no-store' });
     if (!r.ok) throw 0;
     const blob = await r.blob();
     const file = new File([blob], `${nm}.apk`, { type: 'application/vnd.android.package-archive' });
