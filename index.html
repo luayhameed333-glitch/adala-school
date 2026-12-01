@@ -447,8 +447,11 @@ textarea.in{min-height:120px;resize:vertical;line-height:1.7}
 
 /* timetables */
 .ttw{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:12px;border:1px solid var(--line)}
-.tt{border-collapse:collapse;width:100%;min-width:max-content;font-size:14px}
-.tt th,.tt td{border:1px solid var(--line);padding:8px 10px;text-align:center;white-space:nowrap}
+.tt{border-collapse:collapse;width:100%;min-width:max-content;font-size:13.5px}
+.tt th,.tt td{border:1px solid var(--line);padding:6px 7px;text-align:center;vertical-align:middle}
+.tt:not(.edit) th,.tt:not(.edit) td{white-space:normal;word-break:break-word;line-height:1.35;min-width:60px;max-width:104px}
+.tt:not(.edit) th:first-child,.tt:not(.edit) td:first-child{white-space:nowrap;min-width:auto;max-width:none}
+.tt.edit th,.tt.edit td{white-space:nowrap}
 .tt th{background:var(--pri);color:#fff;font-weight:700}
 .tt td:first-child{background:var(--soft);font-weight:700}
 .tt tbody tr:nth-child(even) td:not(:first-child){background:color-mix(in srgb,var(--soft) 50%,transparent)}
@@ -3491,11 +3494,15 @@ const TT_DEFAULT = {
 const ORD_AR = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة', 'السابعة', 'الثامنة'];
 const perLbl = h => { const t = String(h || '').replace(/^الحصة\s*/, '').trim(), i = ORD_AR.indexOf(t); return i >= 0 ? 'الدرس ' + (i + 1) : h; };
 const ttId = (kind, scope) => kind + '__' + scope.replace(/[|:]/g, '_');
+// الجدول المكتوب يُخزَّن كنص JSON لأن Firestore لا يدعم مصفوفة داخل مصفوفة
+const ttHydrate = x => { if (x && typeof x.table === 'string') { try { x.table = JSON.parse(x.table); } catch (e) { x.table = null; } } return x; };
+const ttList = async q => (await DB.list('timetables', q)).map(ttHydrate);
+const ttGet = async id => { const x = await DB.get('timetables', id); return x ? ttHydrate(x) : x; };
 const ttScopeText = sc => sc === 'all' ? 'كل المدرسة' : scopeText([sc]);
 S.ttk = 'week';
 
 ADM.tables = async m => {
-  const l = (await DB.list('timetables', [['kind', '==', S.ttk]])).sort((a, b) => b.at - a.at);
+  const l = (await ttList([['kind', '==', S.ttk]])).sort((a, b) => b.at - a.at);
   m.innerHTML = `<div class="seg" style="margin-bottom:12px">${Object.entries(TT_KIND).map(([k, t]) => `<button class="${S.ttk === k ? 'on' : ''}" onclick="S.ttk='${k}';refresh()">${t}</button>`).join('')}</div>
     <button class="btn pri block" style="margin-bottom:12px" onclick="A.ttEdit()">${icon('plus', 'sm')}إضافة ${TT_KIND[S.ttk]}</button>
     <p class="hint" style="margin:-4px 2px 12px">يطّلع ولي الأمر على جدول شعبة الطالب، وإن لم يوجد فجدول الصف، وإن لم يوجد فجدول المدرسة. ويحلّ الجدول الجديد للشعبة أو الصف نفسه محل القديم.</p>
@@ -3505,7 +3512,7 @@ ADM.tables = async m => {
       : emptyHTML(`لا يوجد ${TT_KIND[S.ttk]} بعد`, 'calendar')}`;
 };
 A.ttEdit = async id => {
-  const x = id ? await DB.get('timetables', id) : null;
+  const x = id ? await ttGet(id) : null;
   const sc = x?.scope || 'all';
   const [t, v] = sc === 'all' ? ['all', ''] : [sc[0] === 'c' ? 'cls' : 'sec', sc.slice(2)];
   const [vc, vs] = v.split('|');
@@ -3565,16 +3572,23 @@ A.ttSave = () => busy('#tteB', async () => {
   else {
     const t = e.table; const rows = t.rows.filter(r => r.some(c => String(c).trim()));
     if (!rows.length) return toast('اكتب الجدول أولاً', 'bad');
-    data.table = { cols: t.cols.map(c => String(c).trim()), rows: rows.map(r => r.map(c => String(c).trim())) };
+    data.table = JSON.stringify({ cols: t.cols.map(c => String(c).trim()), rows: rows.map(r => r.map(c => String(c).trim())) });
   }
   const id = ttId(e.kind, scope);
+  const name = data.title || TT_KIND[e.kind];
+  // ١) حفظ الجدول أولاً
   const ops = [{ op: 'set', c: 'timetables', id, data }];
   if (e.id && e.id !== id) ops.push({ op: 'del', c: 'timetables', id: e.id });
-  const name = data.title || TT_KIND[e.kind];
-  ops.push({ op: 'set', c: 'announcements', id: uid(), data: { kind: 'table', title: e.kind === 'exam' ? 'جدول الامتحانات' : 'جدول الدروس', text: `تم نشر ${name}. يمكنكم الاطلاع عليه من زر "الجدول".`, scope: [scope], by: S.me.uid, byName: S.me.name, at: now() } });
-  await DB.batch(ops); pushScope([scope], `تم نشر ${name}. افتح التطبيق واضغط "الجدول".`);
+  await DB.batch(ops);
+  // ٢) التأكد أن الجدول انحفظ فعلاً على الخادم قبل إشعار أولياء الأمور
+  const saved = await ttGet(id).catch(() => null);
+  const okSaved = saved && (e.mode === 'image' ? !!saved.img : !!(saved.table && Array.isArray(saved.table.rows) && saved.table.rows.some(r => r.some(c => String(c).trim()))));
+  if (!okSaved) { toast('⚠️ تعذّر تأكيد حفظ الجدول على الخادم. تحقق من الإنترنت وأعد النشر.', 'bad'); return; }
+  // ٣) إرسال الإشعار لأولياء الأمور بعد التأكد
+  await DB.batch([{ op: 'set', c: 'announcements', id: uid(), data: { kind: 'table', title: e.kind === 'exam' ? 'جدول الامتحانات' : 'جدول الدروس', text: `تم نشر ${name}. يمكنكم الاطلاع عليه من زر "الجدول".`, scope: [scope], by: S.me.uid, byName: S.me.name, at: now() } }]);
+  pushScope([scope], `تم نشر ${name}. افتح التطبيق واضغط "الجدول".`);
   await log('نشر جدول', `${name} - ${ttScopeText(scope)}`);
-  A.closeModal(); S.ttk = e.kind; toast('تم حفظ الجدول وإرساله إلى أولياء الأمور', 'ok'); refresh();
+  A.closeModal(); S.ttk = e.kind; toast('✓ تم حفظ الجدول والتأكد منه وإرساله لأولياء الأمور', 'ok'); refresh();
 });
 A.ttDel = id => busy(null, async () => { if (!await confirmBox('حذف هذا الجدول؟ سيختفي من صفحات أولياء الأمور.', { ok: 'حذف', danger: true })) return; await DB.del('timetables', id); refresh(); });
 function ttTableHTML(t) {
@@ -3583,7 +3597,7 @@ function ttTableHTML(t) {
 }
 // عرض الجدول بشاشة كاملة مع تكبير وتنزيل
 A.ttView = async (idOrDoc) => {
-  const x = typeof idOrDoc === 'string' ? (S.ttCache?.[idOrDoc] || await DB.get('timetables', idOrDoc)) : idOrDoc;
+  const x = typeof idOrDoc === 'string' ? (S.ttCache?.[idOrDoc] || await ttGet(idOrDoc)) : idOrDoc;
   if (!x) return;
   S.ttZoom = 100;
   const name = x.title || TT_KIND[x.kind];
@@ -3603,7 +3617,7 @@ VIEWS.tables = async code => {
   if (!S.classes.length) await loadClasses().catch(() => { });
   $('.bar-t').innerHTML = `<b>الجدول</b><small>${esc(s.name)} · ${esc(clsName(s.cls))} / ${esc(s.sec)}</small>`;
   const order = ['s:' + s.cls + '|' + s.sec, 'c:' + s.cls, 'all'];
-  const l = await DB.list('timetables', [['scope', 'in', order]]).catch(() => []);
+  const l = await ttList([['scope', 'in', order]]).catch(() => []);
   S.ttCache = Object.fromEntries(l.map(x => [x._id, x]));
   S.ptk ??= 'week';
   const pick = k => l.filter(x => x.kind === k).sort((a, b) => order.indexOf(a.scope) - order.indexOf(b.scope))[0];
@@ -3620,7 +3634,7 @@ const subjMatch = (cell, subj) => String(cell || '').split(/[\n/،,+]| و /).som
 async function myTimetable(force) {
   const key = 'adala_mytt_' + S.me.uid, c = LS.get(key, null);
   if (!force && c && c.at > now() - 6 * 36e5 && c.sig === JSON.stringify(S.me.assign || [])) return c;
-  const tts = await DB.list('timetables', [['kind', '==', 'week']]);
+  const tts = await ttList([['kind', '==', 'week']]);
   const byId = Object.fromEntries(tts.map(t => [t._id, t]));
   const grid = {}, images = [], missing = [];
   let cols = null;
@@ -3703,7 +3717,7 @@ function examRows(t) {
   return t.table.rows.map(r => ({ subj: String(r[ix.subj] || '').trim(), date: ix.date >= 0 ? parseExamDate(r[ix.date]) : '', dateTxt: ix.date >= 0 ? r[ix.date] : '', day: ix.day >= 0 ? r[ix.day] : '', time: ix.time >= 0 ? r[ix.time] : '' })).filter(x => x.subj);
 }
 async function myExams() {
-  const tts = await DB.list('timetables', [['kind', '==', 'exam']]);
+  const tts = await ttList([['kind', '==', 'exam']]);
   const byId = Object.fromEntries(tts.map(t => [t._id, t]));
   const out = {}, images = [];
   for (const cb of combos()) {
