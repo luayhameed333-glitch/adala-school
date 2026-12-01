@@ -425,12 +425,22 @@ textarea.in{min-height:120px;resize:vertical;line-height:1.7}
 }
 
 /* developer strip */
-.devs{margin-top:18px;padding:14px 12px 12px;border-radius:16px;background:var(--card);border:1px solid var(--line);text-align:center;box-shadow:var(--shadow)}
+.devs{margin-top:14px;padding:12px 11px 10px;border-radius:16px;background:var(--card);border:1px solid var(--line);text-align:center;box-shadow:var(--shadow)}
 .devs>small{display:block;color:var(--mut);font-size:12.5px}
 .devs>b{display:block;font-size:16.5px;margin:2px 0 8px}
+.dev-flag{width:46px;height:46px;margin:0 auto 7px;border-radius:50%;border:2px solid var(--gold);overflow:hidden;display:flex;flex-direction:column}
+.dev-flag span{flex:1;display:block}
+.dev-flag .r{background:#CE1126}.dev-flag .k{background:#000}
+.dev-flag .w{background:#fff;display:flex;align-items:center;justify-content:center;color:#007a3d;font-size:9px;font-weight:700;letter-spacing:.2px}
+.dev-top{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--mut);font-size:12px;margin-bottom:3px}
+.dev-top .ln{width:20px;height:1.5px;background:var(--gold)}
+.dev-top .dm{width:7px;height:7px;background:var(--gold);transform:rotate(45deg)}
+.dev-nm{display:inline-block;font-size:15px;font-weight:700;color:var(--ink);line-height:1.3;margin-bottom:8px}
+.dev-nm::after{content:"";display:block;height:2px;background:var(--gold);border-radius:2px;margin-top:3px;transform-origin:center;animation:drawu 4s ease-in-out infinite}
+@keyframes drawu{0%,8%{transform:scaleX(0)}45%,72%{transform:scaleX(1)}100%{transform:scaleX(0)}}
 .devs-ph{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
 .devs-ph a{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:20px;background:var(--soft);color:var(--ink);text-decoration:none;font-weight:700;font-size:14.5px;letter-spacing:.3px}
-.soc.sm{margin:10px 0 4px;gap:8px}.soc.sm a{width:40px;height:40px;border-radius:12px}
+.soc.sm{margin:8px 0 4px;gap:7px}.soc.sm a{width:37px;height:37px;border-radius:11px}
 .lgx canvas{width:100%;max-width:300px;aspect-ratio:1/1;display:block;margin:0 auto 14px;border-radius:16px;touch-action:none;cursor:grab}
 .w-logo{background:#fff}
 
@@ -471,6 +481,10 @@ textarea.in{min-height:120px;resize:vertical;line-height:1.7}
 .devs.cmp .soc.sm{margin:7px 0 0;gap:7px}
 .devs.cmp .soc.sm a{width:34px;height:34px;border-radius:10px}
 .devs.cmp .soc.sm .ic{width:19px;height:19px}
+.devs.cmp .dev-flag{width:38px;height:38px;margin-bottom:5px}
+.devs.cmp .dev-flag .w{font-size:7px}
+.devs.cmp .dev-nm{font-size:13.5px;margin-bottom:6px}
+.devs.cmp .dev-top{font-size:11px}
 @media (max-height:700px){.w-logo{width:70px;height:70px}.w-name{font-size:23px;margin-top:6px}.w-hero{padding-bottom:38px}.welcome .gate{padding:9px 12px}.welcome .g-ic{width:40px;height:40px}}
 @media (min-height:780px){.w-logo{width:100px;height:100px}.w-name{font-size:30px;margin-top:10px}.w-hero{padding-bottom:52px}.welcome .gates{gap:12px;margin-top:-32px}.welcome .gate{padding:15px 14px}.welcome .g-ic{width:50px;height:50px}.w-dev{padding-top:18px}}
 
@@ -591,7 +605,7 @@ function lev(a, b) {
 }
 // ---------- مطابقة ذكية: أسماء المواد والطلاب ----------
 // "رياضيات" = "الرياضيات"، "الإسلامية" = "التربية الإسلامية"، "انكليزي" = "اللغة الإنكليزية"...
-const SUBJ_SYN = { e: 'انكليزيه', en: 'انكليزيه', eng: 'انكليزيه', english: 'انكليزيه', انك: 'انكليزيه', انكلي: 'انكليزيه', f: 'فرنسيه', fr: 'فرنسيه', french: 'فرنسيه', فرنسي: 'فرنسيه', فيز: 'فيزياء', كيم: 'كيمياء', اسلام: 'اسلاميه', فلسفه: 'فلسفه', عربي: 'عربيه', انكليزي: 'انكليزيه', انجليزي: 'انكليزيه', انجليزيه: 'انكليزيه', انكلش: 'انكليزيه', دين: 'اسلاميه', اسلامي: 'اسلاميه', حاسبات: 'حاسوب', كمبيوتر: 'حاسوب', حاسبه: 'حاسوب', احيا: 'احياء', اجتماعيه: 'اجتماعيات', اجتماعي: 'اجتماعيات', فني: 'فنيه', رسم: 'فنيه', رياضيه: 'رياضه', بدنيه: 'رياضه', كيميا: 'كيمياء', فيزيا: 'فيزياء', وطنيه: 'وطنيه' };
+const SUBJ_SYN = { عربي: 'عربيه', انكليزي: 'انكليزيه', انجليزي: 'انكليزيه', انجليزيه: 'انكليزيه', انكلش: 'انكليزيه', دين: 'اسلاميه', اسلامي: 'اسلاميه', حاسبات: 'حاسوب', كمبيوتر: 'حاسوب', حاسبه: 'حاسوب', احيا: 'احياء', اجتماعيه: 'اجتماعيات', اجتماعي: 'اجتماعيات', فني: 'فنيه', رسم: 'فنيه', رياضيه: 'رياضه', بدنيه: 'رياضه', كيميا: 'كيمياء', فيزيا: 'فيزياء', وطنيه: 'وطنيه' };
 const SUBJ_DROP = new Set(['تربيه', 'لغه', 'ماده', 'مادة', 'درس']);
 function subjKey(x) {
   return normAr(x).split(' ').map(w => w.length > 3 && w.startsWith('ال') ? w.slice(2) : w).filter(w => w && !SUBJ_DROP.has(w)).map(w => SUBJ_SYN[w] || w).join(' ');
@@ -724,26 +738,14 @@ const retriable = e => RETRY_CODES.includes(String(e?.code || '').replace(/^fire
 const OB_KEY = 'adala_outbox';
 const obList = () => LS.get(OB_KEY, []);
 function obAdd(ops) { const q = obList(); q.push({ id: uid(), ops, slot: S.slot || 'admin', at: now() }); LS.set(OB_KEY, q); obBadge(); }
-// Firestore ما يقبل مصفوفة داخل مصفوفة (مثل صفوف الجدول)، فنغلّفها عند الحفظ ونرجعها عند القراءة
-const isPlain = v => v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;
-function nestEnc(v, inArr) {
-  if (Array.isArray(v)) { const a = v.map(x => nestEnc(x, true)); return inArr ? { __arr: a } : a; }
-  if (isPlain(v)) { const o = {}; for (const k in v) o[k] = nestEnc(v[k], false); return o; }
-  return v;
-}
-function nestDec(v) {
-  if (Array.isArray(v)) return v.map(nestDec);
-  if (isPlain(v)) { const ks = Object.keys(v); if (ks.length === 1 && ks[0] === '__arr' && Array.isArray(v.__arr)) return v.__arr.map(nestDec); const o = {}; for (const k of ks) o[k] = nestDec(v[k]); return o; }
-  return v;
-}
 function rawCommit(ops, db = FB.db) {
   return (async () => {
     for (let i = 0; i < ops.length; i += 400) {
       const wb = FB.fs.writeBatch(db);
       for (const o of ops.slice(i, i + 400)) {
         const r = FB.fs.doc(db, o.c, o.id);
-        if (o.op === 'set') wb.set(r, nestEnc(o.data));
-        else if (o.op === 'update') { const a = fsArgs(nestEnc(o.data)); wb.update(r, a[0], a[1], ...a.slice(2)); }
+        if (o.op === 'set') wb.set(r, o.data);
+        else if (o.op === 'update') { const a = fsArgs(o.data); wb.update(r, a[0], a[1], ...a.slice(2)); }
         else wb.delete(r);
       }
       await wb.commit();
@@ -812,7 +814,7 @@ const FireDB = {
   async get(c, id) {
     const r = this.ref(c, id);
     const s = await fastRead(() => FB.fs.getDocFromServer(r), () => FB.fs.getDocFromCache(r), () => FB.fs.getDoc(r));
-    return s.exists() ? nestDec(s.data()) : null;
+    return s.exists() ? s.data() : null;
   },
   async set(c, id, data) { await send([{ op: 'set', c, id, data }]); },
   async update(c, id, patch) { await send([{ op: 'update', c, id, data: patch }]); },
@@ -820,7 +822,7 @@ const FireDB = {
   async list(c, filters = []) {
     const q = FB.fs.query(FB.fs.collection(FB.db, c), ...filters.map(f => FB.fs.where(f[0], f[1], f[2])));
     const s = await fastRead(() => FB.fs.getDocsFromServer(q), () => FB.fs.getDocsFromCache(q), () => FB.fs.getDocs(q));
-    return s.docs.map(d => ({ ...nestDec(d.data()), _id: d.id }));
+    return s.docs.map(d => ({ ...d.data(), _id: d.id }));
   },
   async add(c, data) { const id = uid(); await this.set(c, id, data); return id; },
   async batch(ops) { await send(ops); }
@@ -1043,8 +1045,10 @@ const logoHTML = () => `<img src="${esc(logoSrc())}" alt="شعار المدرس�
 // بطاقة المطور تظهر بأول كل بوابة
 function devStrip(compact = false) {
   const u = DEV.user;
-  return `<div class="devs${compact ? ' cmp' : ''}"><small>برمجة وتطوير</small><b>${esc(DEV.name)}</b>
-    <div class="devs-sup">للتواصل والدعم</div>
+  return `<div class="devs${compact ? ' cmp' : ''}"><div class="dev-flag"><span class="r"></span><span class="w">الله أكبر</span><span class="k"></span></div>
+    <div class="dev-top"><span class="ln"></span><span class="dm"></span>برمجة وتطوير<span class="dm"></span><span class="ln"></span></div>
+    <div class="dev-nm">${esc(DEV.name)}</div>
+    <div class="devs-sup">الدعم الفني</div>
     <div class="devs-ph">${DEV.phones.map(p => `<a href="tel:${p}" dir="ltr">${icon('phone', 'sm')}${p}</a>`).join('')}</div>
     <div class="soc sm">
       <a class="fb" href="https://facebook.com/${u}" target="_blank" rel="noopener" aria-label="فيسبوك">${icon('facebook')}</a>
@@ -1429,7 +1433,7 @@ async function gradesSection(m) {
     const pub = s.grades?.[sk]?.[ek]?.v;
     const v = draft && draft[s.code] != null ? draft[s.code] : (pub ?? '');
     const isAbs = v === 'غ';
-    return `<div class="gr"><span class="num">${i + 1}</span><span class="nm">${esc(s.name)}${noteTag(s)}${csMark(s)}${pub != null ? `<br><small class="muted">${gpAll()[`${s.code}|${sk}|${ek}`] ? `<span class="gst wait" data-k="${s.code}|${sk}|${ek}" title="بانتظار التأكيد">⏳</span>` : '<span class="gst ok" title="منشورة ومؤكدة">✓</span>'} المنشور: ${esc(gTxt(s.grades[sk][ek]))} · <a href="javascript:void 0" style="color:var(--bad);font-weight:700" onclick="A.delPubGrade('${s.code}')">حذف</a></small>` : ''}</span>
+    return `<div class="gr"><span class="num">${i + 1}</span><span class="nm">${esc(s.name)}${noteTag(s)}${csMark(s)}${pub != null ? `<br><small class="muted">${gpAll()[`${s.code}|${sk}|${ek}`] ? `<span class="gst wait" data-k="${s.code}|${sk}|${ek}" title="بانتظار التأكيد">⏳</span>` : '<span class="gst ok" title="منشورة ومؤكدة">✓</span>'} المنشور: ${esc(gTxt(s.grades[sk][ek]))}</small>` : ''}</span>
       <input class="g-in ${isAbs ? 'abs' : ''}" data-code="${s.code}" data-pub="${esc(pub ?? '')}" value="${esc(v)}" inputmode="decimal" enterkeyhint="next" autocomplete="off" aria-label="درجة ${esc(s.name)}">
       <button class="ab ${isAbs ? 'on' : ''}" data-code="${s.code}" title="غائب عن الامتحان">غ</button></div>`;
   }).join('');
@@ -1440,20 +1444,13 @@ async function gradesSection(m) {
   const ins = $$('.g-in', m);
   ins.forEach((inp, i) => {
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); (ins[i + 1] || inp).focus(); ins[i + 1]?.select(); } });
-    inp.addEventListener('input', e => {
-      inp.value = toEn(inp.value); validateGrade(inp);
-      // الانتقال التلقائي: إذا اكتملت الدرجة (أي رقم إضافي يتجاوز الدرجة العظمى) ننتقل للطالب التالي
-      const v = inp.value.trim(), mx = S.gMax || 100;
-      if (e.inputType && !e.inputType.startsWith('insert')) return;
-      if (/^\d+$/.test(v) && +v <= mx && (v === '0' || +v * 10 > mx || v.length >= String(mx).length) && ins[i + 1]) { ins[i + 1].focus(); ins[i + 1].select(); }
-    });
+    inp.addEventListener('input', () => { inp.value = toEn(inp.value); validateGrade(inp); });
     inp.addEventListener('focus', () => inp.select());
     validateGrade(inp);
   });
   $$('.ab', m).forEach(b => b.onclick = () => {
     const inp = b.previousElementSibling; const on = inp.value !== 'غ';
     inp.value = on ? 'غ' : ''; b.classList.toggle('on', on); validateGrade(inp);
-    if (on) { const nx = ins[ins.indexOf(inp) + 1]; if (nx) { nx.focus(); nx.select(); } }
   });
 }
 A.gMax = inp => {
@@ -1473,15 +1470,6 @@ function collectGrades() {
   $$('.g-in').forEach(i => { if (!validateGrade(i)) bad++; const v = i.value.trim(); if (v !== '') out[i.dataset.code] = v === 'غ' ? 'غ' : +v; });
   return { out, bad };
 }
-A.delPubGrade = code => busy(null, async () => {
-  const p = S.pick, sk = safeKey(p.subj), ek = safeKey(p.exam);
-  const st = await DB.get('students', code); if (!st || st.grades?.[sk]?.[ek] == null) return toast('لا توجد درجة منشورة');
-  if (!await confirmBox(`حذف درجة الطالب ${firstName(st.name)} في ${p.subj} (${p.exam}) نهائياً؟ ستُحذف من صفحة ولي الأمر أيضاً.`, { ok: 'حذف', danger: true })) return;
-  const feed = (st.feed || []).filter(f => !(f.type === 'grade' && f.subj === p.subj && f.exam === p.exam));
-  await DB.update('students', code, { [`grades.${sk}.${ek}`]: { __op: 'del' }, feed, upd: now() });
-  const d = LS.get(draftKey(p), null); if (d && d[code] != null) { delete d[code]; LS.set(draftKey(p), d); }
-  dropCache(); await log('حذف درجة', `${st.name} - ${p.subj} ${p.exam}`); toast('تم حذف الدرجة من ولي الأمر', 'ok'); refresh();
-});
 A.saveDraft = () => { const { out } = collectGrades(); LS.set(draftKey(S.pick), out); toast('تم حفظ المسودة في هذا الجهاز', 'ok'); };
 A.dropDraft = () => { LS.del(draftKey(S.pick)); refresh(); };
 A.publishGrades = () => busy('#pubBtn', async () => {
@@ -1490,7 +1478,7 @@ A.publishGrades = () => busy('#pubBtn', async () => {
   if (bad) return toast(`توجد ${bad} درجة غير صحيحة (يجب أن تكون بين 0 و${S.gMax})`, 'bad');
   const list = await sectionStudents(p.cls, p.sec);
   const sk = safeKey(p.subj), ek = safeKey(p.exam);
-  const rows = list.filter(s => out[s.code] != null && (String(out[s.code]) !== String(s.grades?.[sk]?.[ek]?.v ?? '') || (out[s.code] !== 'غ' && gMaxOf(s.grades?.[sk]?.[ek]) !== S.gMax))).map(s => ({ code: s.code, name: s.name, v: out[s.code], ...(s.grades?.[sk]?.[ek]?.v != null ? { was: 1 } : {}) }));
+  const rows = list.filter(s => out[s.code] != null && (String(out[s.code]) !== String(s.grades?.[sk]?.[ek]?.v ?? '') || (out[s.code] !== 'غ' && gMaxOf(s.grades?.[sk]?.[ek]) !== S.gMax))).map(s => ({ code: s.code, name: s.name, v: out[s.code] }));
   if (!rows.length) return toast('لا توجد درجات جديدة أو معدّلة للنشر');
   const empty = list.filter(s => (s.status || 'مستمر') === 'مستمر' && out[s.code] == null && s.grades?.[sk]?.[ek]?.v == null);
   const warn = empty.length ? `\n\n⚠️ ${empty.length} طالب بدون درجة: ${empty.slice(0, 8).map(s => firstName(s.name)).join('، ')}${empty.length > 8 ? '...' : ''}` : '';
@@ -1511,8 +1499,8 @@ async function applyGrades(subj, exam, rows, p = {}) {
   const finEx = exam === 'الدرجة النهائية' || exam === 'الامتحان النهائي', held = finEx && S.school?.holdBooks;
   const ops = rows.map(r => {
     const g = { v: r.v, by: S.me.name, at: t }; if (mx !== 100) g.max = mx;
-    const txt = r.v === 'غ' ? `الطالب ${firstName(r.name)} كان غائباً عن امتحان ${subj} (${exam})` : `درجة الطالب ${firstName(r.name)} في مادة ${subj} (${exam}): ${gTxtW(g)}${r.was ? ' (بعد التعديل)' : ''}`;
-    const fx = { subj, exam, v: r.v, by: p.byName ? titled(p.byName) : myName() }; if (mx !== 100) fx.max = mx;
+    const txt = r.v === 'غ' ? `الطالب ${firstName(r.name)} كان غائباً عن امتحان ${subj} (${exam})` : `درجة الطالب ${firstName(r.name)} في مادة ${subj} (${exam}): ${gTxtW(g)}`;
+    const fx = { subj, exam, v: r.v }; if (mx !== 100) fx.max = mx;
     if (held) fx.hold = 1; else pi.push({ code: r.code, body: txt });
     return { op: 'update', c: 'students', id: r.code, data: { [`grades.${sk}.${ek}`]: g, feed: UNION(feedItem('grade', txt, fx)), upd: t } };
   });
@@ -1771,7 +1759,7 @@ A.ntSet = (k, v) => { S.nt[k] = v; refresh(); };
 // صف تبليغ بالقائمة، ووياه زر «من شاهده؟»
 function annRow(a, extra = '') {
   return `<div class="li"><div class="t"><b>${esc(a.title)}${a.subj ? ' · ' + esc(a.subj) : ''}</b><small>${esc(scopeText(a.scope))}${a.byName ? ' · ' + esc(a.byName) : ''} · ${fmtDT(a.at)}</small><small>${esc(a.text).slice(0, 100)}</small>
-    <button class="btn sm" style="margin-top:6px;align-self:flex-start" onclick="A.annSeen('${a._id}')">${icon('eye', 'sm')}من شاهده؟</button></div>${extra}<button class="ib" onclick="A.editAnn('${a._id}')" aria-label="تعديل">${icon('edit', 'sm')}</button><button class="ib" style="color:var(--bad)" onclick="A.delAnn('${a._id}')" aria-label="حذف">${icon('trash', 'sm')}</button></div>`;
+    <button class="btn sm" style="margin-top:6px;align-self:flex-start" onclick="A.annSeen('${a._id}')">${icon('eye', 'sm')}من شاهده؟</button></div>${extra}<button class="ib" style="color:var(--bad)" onclick="A.delAnn('${a._id}')" aria-label="حذف">${icon('trash', 'sm')}</button></div>`;
 }
 function scopeText(sc = []) {
   if (sc.includes('all')) return 'كل المدرسة';
@@ -1823,17 +1811,6 @@ A.sendNotice = () => busy('#ntBtn', async () => {
   pushScope(S.nt.secs.map(k => 's:' + k), short(`${kind.t} · ${S.nt.subj}: ${text}`));
   await log('تبليغ بامتحان أو تحضير', `${kind.t} - ${S.nt.subj} - ${S.nt.secs.length} شعبة`);
   S.nt = null; toast('وصل التبليغ إلى أولياء أمور الشعب المختارة', 'ok'); refresh();
-});
-A.editAnn = async id => {
-  const a = await DB.get('announcements', id); if (!a) return toast('التبليغ غير موجود');
-  openModal('تعديل التبليغ', `<p class="muted small" style="margin-top:0">${esc(a.title || '')}${a.subj ? ' · ' + esc(a.subj) : ''}</p>
-    <label class="f"><span>نص التبليغ</span><textarea class="in" id="eaT" style="min-height:140px">${esc(a.text || '')}</textarea></label>
-    <button class="btn pri block" id="eaB" style="margin-top:10px" onclick="A.editAnnSave('${id}')">${icon('check', 'sm')}حفظ التعديل</button>`);
-};
-A.editAnnSave = id => busy('#eaB', async () => {
-  const text = val('eaT').trim(); if (!text) return toast('اكتب نص التبليغ', 'bad');
-  await DB.update('announcements', id, { text, edited: now() });
-  dropCache(); await log('تعديل تبليغ', text.slice(0, 80)); A.closeModal(); toast('تم تعديل التبليغ عند أولياء الأمور', 'ok'); refresh();
 });
 A.delAnn = async id => { if (!await confirmBox('حذف هذا التبليغ؟ سيختفي من صفحات أولياء الأمور.', { ok: 'حذف', danger: true })) return; await busy(null, () => DB.del('announcements', id)); refresh(); };
 
@@ -3639,7 +3616,7 @@ VIEWS.tables = async code => {
 const subjMatch = (cell, subj) => String(cell || '').split(/[\n/،,+]| و /).some(c => sameSubj(c, subj));
 async function myTimetable(force) {
   const key = 'adala_mytt_' + S.me.uid, c = LS.get(key, null);
-  if (!force && c && c.at > now() - 6 * 36e5 && c.sig === (JSON.stringify(S.me.assign || []) + '|v2')) return c;
+  if (!force && c && c.at > now() - 6 * 36e5 && c.sig === JSON.stringify(S.me.assign || [])) return c;
   const tts = await DB.list('timetables', [['kind', '==', 'week']]);
   const byId = Object.fromEntries(tts.map(t => [t._id, t]));
   const grid = {}, images = [], missing = [];
@@ -3658,7 +3635,7 @@ async function myTimetable(force) {
       });
     });
   }
-  const out = { at: now(), sig: (JSON.stringify(S.me.assign || []) + '|v2'), grid, images, missing, cols: cols || TT_DEFAULT.week().cols };
+  const out = { at: now(), sig: JSON.stringify(S.me.assign || []), grid, images, missing, cols: cols || TT_DEFAULT.week().cols };
   LS.set(key, out); return out;
 }
 const todayDay = () => ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][new Date().getDay()];
@@ -3668,15 +3645,6 @@ function myTodayBox(tt) {
   if (!l.length) return '';
   return `<div class="card" style="padding:12px 14px"><div class="row nw" style="margin-bottom:6px"><b class="grow">${icon('clock', 'sm')} حصصك اليوم · ${todayDay()}</b><button class="btn sm" onclick="A.tch('mytable')">جدولي</button></div>
     ${l.map(([j, xs]) => `<div class="row nw" style="padding:6px 0;border-top:1px solid var(--line)"><span class="tag">${esc(perLbl(tt.cols[+j + 1]) || 'الدرس ' + (+j + 1))}</span><span class="grow">${xs.map(x => `${esc(x.where)} <small class="muted">${esc(x.subj)}</small>`).join(' · ')}</span></div>`).join('')}</div>`;
-}
-// اختصار الصف: «الثالث المتوسط» ← 3، وإذا تشابه رقمان (رابع علمي ورابع أدبي) ← 4ع و 4د
-const ORD_N = { اول: 1, ثاني: 2, ثالث: 3, رابع: 4, خامس: 5, سادس: 6 };
-function clsNum(id) { const w = normAr(clsName(id)).split(' ').map(x => x.replace(/^ال/, '')); for (const x of w) if (ORD_N[x]) return ORD_N[x]; const d = w.join(' ').match(/\d+/); return d ? +d[0] : null; }
-function clsBranch(id) { const w = normAr(clsName(id)).split(' ').map(x => x.replace(/^ال/, '')).filter(x => !ORD_N[x]); const b = w[0] || ''; return b.startsWith('علم') ? 'ع' : b.startsWith('ادب') ? 'د' : b.slice(0, 1); }
-function clsShort(id, all = []) {
-  const n = clsNum(id); if (n == null) return clsName(id).split(' ')[0];
-  const clash = [...new Set(all)].some(o => o !== id && clsNum(o) === n);
-  return clash ? n + clsBranch(id) : String(n);
 }
 const TT_COLORS = ['blue', 'purple', 'teal', 'coral', 'pink', 'green', 'amber', 'red'];
 const shortCls = id => { const n = clsName(id); const w = n.split(' '); return w[0] + (w[1] ? ' ' + w[1][0] : ''); };
@@ -3691,7 +3659,7 @@ async function myWeek(m) {
   const tt = await myTimetable(true);
   const per = tt.cols.slice(1).map(perLbl), total = Object.values(tt.grid).reduce((a, d) => a + Object.keys(d).length, 0);
   const keys = combos().map(c => `${clsName(c.cls)} / ${c.sec}`), colOf = w => TT_COLORS[Math.max(0, keys.indexOf(w)) % TT_COLORS.length];
-  const shortOf = w => { const c = combos().find(c => `${clsName(c.cls)} / ${c.sec}` === w); return c ? clsShort(c.cls, combos().map(x => x.cls)) + ' ' + c.sec : w; };
+  const shortOf = w => { const c = combos().find(c => `${clsName(c.cls)} / ${c.sec}` === w); return c ? c.sec : w; };
   const td = todayDay(); S.ttDay ??= DAYS.includes(td) ? td : DAYS[0];
   S.myTT = { tt, per };
   const dayCount = d => Object.keys(tt.grid[d] || {}).length;
@@ -3703,7 +3671,7 @@ async function myWeek(m) {
     <div class="sec-t">نظرة على الأسبوع</div>
     <div class="card wk"><div class="wk-g" style="grid-template-columns:52px repeat(${per.length},minmax(0,1fr))"><span></span>${per.map((p, j) => `<span class="wk-h">${j + 1}</span>`).join('')}
       ${DAYS.map(d => `<span class="wk-d${d === td ? ' today' : ''}">${d}</span>${per.map((_, j) => { const xs = tt.grid[d]?.[j] || []; return xs.length ? `<span class="wk-c tc-${colOf(xs[0].where)}">${esc(shortOf(xs[0].where))}${xs.length > 1 ? '+' : ''}</span>` : '<span class="wk-c empty"></span>'; }).join('')}`).join('')}</div>
-      <div class="wk-l">${keys.filter((k, i) => keys.indexOf(k) === i).map(k => `<span class="wk-li"><i class="tc-${colOf(k)}"></i>${esc(k)}</span>`).join('')}</div><p class="hint" style="margin:6px 0 0">الرقم هو الصف والحرف هو الشعبة (مثلاً 3 أ = الثالث أ)، واللون يميّز كل شعبة. علامة + تعني أكثر من درس في الوقت نفسه.</p></div>
+      <div class="wk-l">${keys.filter((k, i) => keys.indexOf(k) === i).map(k => `<span class="wk-li"><i class="tc-${colOf(k)}"></i>${esc(k)}</span>`).join('')}</div><p class="hint" style="margin:6px 0 0">الحرف داخل المربع هو الشعبة، واللون يدل على الصف والشعبة. علامة + تعني أكثر من درس في الوقت نفسه.</p></div>
     <button class="btn block" style="margin-top:4px" onclick="A.myttPrint()">${icon('print', 'sm')}طباعة / PDF</button>
     ${tt.images.length ? `<div class="alert info" style="margin-top:12px"><h4>${icon('info', 'sm')}جداول بصيغة صورة</h4>هذه الشعب جدولها صورة، فلا يمكن استخراج دروسك منها تلقائياً:<div class="btns" style="margin-top:8px">${tt.images.map(x => `<button class="btn sm" onclick="A.ttView('${x.id}')">${esc(x.where)}</button>`).join('')}</div></div>` : ''}
     ${tt.missing.length ? `<p class="hint">لا يوجد جدول بعد لـ: ${tt.missing.map(esc).join('، ')}.</p>` : ''}`
@@ -3918,8 +3886,7 @@ VIEWS.child = async code => {
   $('.bar-t').innerHTML = `<b>${esc(s.name)}</b><small>${esc(clsName(s.cls))} / ${esc(s.sec)} · ${esc(schoolName())}</small>`;
   const seen = LS.get(seenKey(code), 0);
   const smap = Object.fromEntries((s.summons || []).map(x => [x.id, x]));
-  const gSeen = new Set();
-  const items = [...(s.feed || []).filter(it => !feedHidden(it, s)).sort((a, b) => b.at - a.at).filter(it => { if (it.type !== 'grade' || it.subj == null) return true; const k = it.subj + '|' + it.exam; if (gSeen.has(k)) return false; gSeen.add(k); return true; }), ...ann.map(a => ({ id: a._id, type: 'notice', text: a.text, title: a.title, subj: a.subj, at: a.at, by: a.byName, edited: a.edited }))].sort((a, b) => b.at - a.at);
+  const items = [...(s.feed || []).filter(it => !feedHidden(it, s)), ...ann.map(a => ({ id: a._id, type: 'notice', text: a.text, title: a.title, subj: a.subj, at: a.at, by: a.byName }))].sort((a, b) => b.at - a.at);
   const pinned = (s.summons || []).filter(x => x.status === 'sent');
   const abs = (s.absences || []).length;
   const render = it => {
@@ -3933,7 +3900,7 @@ VIEWS.child = async code => {
     if (it.type === 'warn' && it.title) body = `<b style="display:block;margin-bottom:4px;color:var(--bad)">${esc(it.title)} بالغياب</b><div class="letter">${esc(it.text)}</div>`;
     if (it.type === 'counsel') body = `<b style="display:block;margin-bottom:4px">المرشد التربوي</b>` + body + `<button class="btn sm" style="margin-top:8px" onclick="go('counsel','${code}')">${icon('msg', 'sm')}فتح المحادثة</button>`;
     if (it.type === 'cert') body = `<b style="display:block;margin-bottom:4px;color:var(--gold)">شهادة تقدير 🏅</b>` + body + `<button class="btn sm" style="margin-top:8px" onclick="A.certView('${code}','${it.id}')">${icon('eye', 'sm')}عرض الشهادة</button>`;
-    if (it.type === 'notice') body = `<b style="display:block;margin-bottom:4px">${esc(it.title || 'تبليغ')}${it.subj ? ' · ' + esc(it.subj) : ''}${it.edited ? ' <span class="tag">مُعدَّل</span>' : ''}</b>` + body;
+    if (it.type === 'notice') body = `<b style="display:block;margin-bottom:4px">${esc(it.title || 'تبليغ')}${it.subj ? ' · ' + esc(it.subj) : ''}</b>` + body;
     if (it.type === 'summons') {
       const sm = smap[it.sid] || {};
       body = `<b style="display:block;margin-bottom:4px;color:var(--bad)">استدعاء ولي الأمر</b><div class="letter">${esc(it.text)}</div>
@@ -3942,7 +3909,7 @@ VIEWS.child = async code => {
     }
     return `<div class="card" style="padding:14px;${isNew ? 'border-color:var(--pri2);border-width:1.5px' : ''}"><div class="row nw" style="align-items:flex-start;gap:12px">
       <span class="num" style="width:40px;height:40px;border-radius:12px;background:color-mix(in srgb,var(--${color === 'pri' ? 'pri2' : color}) 14%,transparent);color:var(--${color === 'pri' ? 'pri2' : color})">${icon(ic)}</span>
-      <div class="grow">${body}<small class="muted" style="display:block;margin-top:6px">${isNew ? '<span class="tag bad" style="margin-inline-end:6px">جديد</span>' : ''}${ago(it.at)}</small>${it.by && ['grade', 'behavior', 'cert', 'notice'].includes(it.type) ? `<div style="margin-top:8px;padding-top:6px;border-top:1px dashed var(--line,#ccc);font-size:13px;font-weight:600;color:var(--pri2)">${icon('edit', 'sm')} مُرسلة من: ${esc(it.by)}</div>` : ''}</div></div></div>`;
+      <div class="grow">${body}<small class="muted" style="display:block;margin-top:6px">${isNew ? '<span class="tag bad" style="margin-inline-end:6px">جديد</span>' : ''}${ago(it.at)}${it.by && ['behavior', 'cert', 'notice'].includes(it.type) ? ` · من: ${esc(it.by)}` : ''}</small></div></div></div>`;
   };
   const others = k.filter(x => x.code !== code);
   const switcher = others.length ? `<div class="chips" style="margin-bottom:12px"><span class="small muted" style="align-self:center">أبنائي:</span><button class="chip on">${esc(firstName(s.name))}</button>${others.map(x => `<button class="chip" onclick="replace('child','${x.code}')">${esc(firstName(x.name))}</button>`).join('')}</div>` : '';
@@ -4270,7 +4237,7 @@ const MONTHS_AR = ['كانون الثاني', 'شباط', 'آذار', 'نيسا�
 const ymName = ym => { const [y, m] = ym.split('-'); return MONTHS_AR[+m - 1] + ' ' + y; };
 const prevYM = ym => { const [y, m] = ym.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; };
 const avgN = l => l.length ? Math.round(l.reduce((a, b) => a + b, 0) / l.length * 10) / 10 : null;
-const docHead = title => `<div class="dh"><img src="${logoSrc()}" alt=""> <div style="display:flex;flex-direction:column;gap:1mm"><b style="display:block">${esc(schoolName())}</b> ${S.school?.year ? `<small style="display:block">العام الدراسي ${esc(S.school.year)}</small>` : ''}</div></div> <h2 class="dt" style="display:block;clear:both;margin-top:3mm">${title}</h2>`;
+const docHead = title => `<div class="dh"><img src="${logoSrc()}" alt=""><div><b>${esc(schoolName())}</b><small>${esc(S.school?.year ? 'العام الدراسي ' + S.school.year : '')}</small></div></div><h2 class="dt">${title}</h2>`;
 
 // ---------- ١. التقرير الشهري لولي الأمر ----------
 function monthData(s, ym) {
