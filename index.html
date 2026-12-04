@@ -1212,6 +1212,7 @@ VIEWS.welcome = () => {
     </div>
     ${DEMO ? '<p class="demo-note">وضع تجريبي: البيانات بهذا الجهاز فقط لحين الربط</p>' : ''}
     <div class="w-dev">${devStrip(true)}</div>
+    <button onclick="VIEWS.newschool()" style="display:block;margin:12px auto 6px;background:none;border:0;color:var(--pri2);font-size:12.5px;font-weight:600;cursor:pointer">+ تسجيل مدرسة جديدة على المنصة</button>
   </div>`;
 };
 A.gate = async kind => {
