@@ -556,23 +556,30 @@ const b64urlDec = s => { try { return atob(s.replace(/-/g, '+').replace(/_/g, '/
 const schoolCfgCache = code => { try { const v = localStorage.getItem('tk_cfg_' + code); return v ? JSON.parse(v) : null; } catch (e) { return null; } };
 const saveSchoolCfg = (code, cfg) => { try { localStorage.setItem('tk_cfg_' + code, JSON.stringify(cfg)); localStorage.setItem('tk_school', code); } catch (e) {} };
 const _school = (() => {
-  let code = '', cfg = null;
+  let code = '', cfg = null, pending = '';
   try {
     const q = new URLSearchParams(location.search);
     const j = q.get('j');
     if (j) { try { const o = JSON.parse(b64urlDec(j)); if (o && o.code && o.cfg && o.cfg.apiKey) { code = String(o.code).trim(); cfg = o.cfg; saveSchoolCfg(code, cfg); } } catch (e) {} }
     if (!cfg) {
-      let saved = ''; try { saved = localStorage.getItem('tk_school') || ''; } catch (e) {}
-      code = (q.get('s') || '').trim() || saved || DEFAULT_SCHOOL;
-      cfg = SCHOOLS[code] || schoolCfgCache(code) || null;
+      const s = (q.get('s') || '').trim();
+      if (s) {
+        if (SCHOOLS[s]) { code = s; cfg = SCHOOLS[s]; }
+        else { const c = schoolCfgCache(s); if (c) { code = s; cfg = c; } else { pending = s; } }
+      } else {
+        let saved = ''; try { saved = localStorage.getItem('tk_school') || ''; } catch (e) {}
+        code = saved || DEFAULT_SCHOOL;
+        cfg = SCHOOLS[code] || schoolCfgCache(code) || null;
+      }
     }
   } catch (e) {}
-  if (!cfg) { code = DEFAULT_SCHOOL; cfg = SCHOOLS[DEFAULT_SCHOOL] || null; }
-  try { localStorage.setItem('tk_school', code); } catch (e) {}
-  return { code, cfg };
+  if (!cfg && !pending) { code = DEFAULT_SCHOOL; cfg = SCHOOLS[DEFAULT_SCHOOL] || null; }
+  if (cfg) { try { localStorage.setItem('tk_school', code); } catch (e) {} }
+  return { code, cfg, pending };
 })();
 const SCHOOL_CODE = _school.code;
 let FIREBASE_CONFIG = _school.cfg;
+const PENDING_SCHOOL = _school.pending;
 // إعدادات المشروع المركزي (الدليل + الإشعارات) — ثابت لكل المدارس
 const CENTER_CONFIG = {
   apiKey: "AIzaSyD6BdKnPY5KjdDdOtFPv6OrB6gerhSQa7c",
@@ -590,7 +597,7 @@ const DEFAULT_EXAMS = ['الشهر الأول', 'الشهر الثاني', 'مع
 const OLD_EXAMS = ['الشهر الأول', 'الشهر الثاني', 'نصف السنة', 'الشهر الثالث', 'الشهر الرابع', 'السعي السنوي', 'الامتحان النهائي'];
 // الامتحانات اللي تطلع بالنتائج النهائية
 const FINAL_COLS = ['معدل الفصل الأول', 'نصف السنة', 'معدل الفصل الثاني', 'السعي السنوي', 'الدرجة النهائية'];
-const DEMO = !FIREBASE_CONFIG;
+const DEMO = !SCHOOLS[DEFAULT_SCHOOL];
 const USER_DOMAIN = 'adala-school.app';
 const FEED_MAX = 100;
 const PERMS = {
@@ -769,6 +776,44 @@ function useSlot(kind) {
   S.slot = kind; S.meBy ??= {};
   if (FB.slots) { const x = FB.slots[kind]; FB.app = x.app; FB.db = x.db; FB.auth = x.auth; }
   S.me = S.meBy[kind] || null;
+}
+// ===== الاتصال بالمشروع المركزي (الدليل + الإشعارات) =====
+async function ensureFbLibs() {
+  if (FB.fs) return;
+  const base = 'https://www.gstatic.com/firebasejs/10.12.2/';
+  const [app, fs, au] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-firestore.js'), import(base + 'firebase-auth.js')]);
+  FB.appMod = app; FB.fs = fs; FB.au = au;
+}
+let _centerPromise = null;
+function centerInit() {
+  if (FB.center) return Promise.resolve(FB.center);
+  if (_centerPromise) return _centerPromise;
+  _centerPromise = (async () => {
+    await ensureFbLibs();
+    const a = FB.appMod.initializeApp(CENTER_CONFIG, 'center');
+    const db = FB.fs.getFirestore(a);
+    const auth = FB.au.getAuth(a);
+    try { await FB.au.signInAnonymously(auth); } catch (e) {}
+    FB.center = { app: a, db, auth };
+    return FB.center;
+  })();
+  return _centerPromise;
+}
+async function centerGet(coll, id) {
+  const c = await centerInit();
+  try { const s = await FB.fs.getDoc(FB.fs.doc(c.db, coll, id)); return s.exists() ? s.data() : null; } catch (e) { return null; }
+}
+async function centerSet(coll, id, data) {
+  const c = await centerInit();
+  await FB.fs.setDoc(FB.fs.doc(c.db, coll, id), data, { merge: true });
+}
+async function genSchoolCode() {
+  for (let i = 0; i < 40; i++) { const n = String(Math.floor(10000 + Math.random() * 90000)); if (!(await centerGet('schools', n))) return n; }
+  return String(Date.now()).slice(-5);
+}
+async function genStudentCode() {
+  for (let i = 0; i < 40; i++) { const n = String(Math.floor(10000000 + Math.random() * 90000000)); if (!(await centerGet('codes', n))) return n; }
+  return String(Date.now()).slice(-8);
 }
 function fsVal(v) { if (v && v.__op === 'del') return FB.fs.deleteField(); if (v && v.__op === 'union') return FB.fs.arrayUnion(...v.v); return v; }
 function fsArgs(patch) { const a = []; for (const [k, v] of Object.entries(patch)) a.push(new FB.fs.FieldPath(...k.split('.')), fsVal(v)); return a; }
@@ -1353,37 +1398,46 @@ VIEWS.newschool = () => {
     title: 'تهيئة مدرسة جديدة', sub: 'منصة تكامل التربوية', back: false, body: `
     <div class="card" style="margin-top:8px">
       <p class="muted small" style="margin-top:0">لربط مدرستك بالمنصة: أنشئ قاعدة بيانات Firebase مجانية لمدرستك، وانسخ بطاقة إعداداتها (البلوك الذي يبدأ بـ <code>const firebaseConfig</code>) والصقها كاملة هنا.</p>
-      <label class="f"><span>رمز المدرسة (إنجليزي، بدون فراغات)</span><input class="in" id="nscode" dir="ltr" autocapitalize="off" autocomplete="off" placeholder="zahraa"></label>
+      <label class="f"><span>اسم المدرسة</span><input class="in" id="nsname" placeholder="ثانوية الزهراء للبنات"></label>
       <label class="f"><span>إعدادات Firebase (الصق البلوك كاملاً)</span><textarea class="in" id="nscfg" rows="8" dir="ltr" style="font-family:monospace;font-size:12px" placeholder="const firebaseConfig = { apiKey: ... }"></textarea></label>
-      <button class="btn pri block" id="nsBtn" onclick="A.nsGen()">${icon('check')}توليد رابط مدرستي</button>
+      <button class="btn pri block" id="nsBtn" onclick="A.nsGen()">${icon('check')}إنشاء مدرستي</button>
     </div>
     <div id="nsOut"></div>`
   });
 };
-A.nsGen = () => {
-  const code = (val('nscode') || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+A.nsGen = async () => {
+  const name = (val('nsname') || '').trim();
   const txt = (document.getElementById('nscfg')?.value || '');
-  if (code.length < 2) return toast('اكتب رمز المدرسة (حرفين على الأقل بالإنجليزي)', 'bad');
-  if (code === DEFAULT_SCHOOL) return toast('هذا الرمز محجوز، اختر رمزاً آخر', 'bad');
+  if (name.length < 3) return toast('اكتب اسم المدرسة', 'bad');
   const pick = k => { const m = txt.match(new RegExp(k + ":\\s*['\"]([^'\"]+)['\"]")); return m ? m[1].trim() : ''; };
   const cfg = { apiKey: pick('apiKey'), authDomain: pick('authDomain'), projectId: pick('projectId'), storageBucket: pick('storageBucket'), messagingSenderId: pick('messagingSenderId'), appId: pick('appId') };
   const miss = Object.keys(cfg).filter(k => !cfg[k]);
   if (miss.length) return toast('الإعدادات ناقصة: ' + miss.join('، ') + ' — تأكد من لصق البلوك كاملاً', 'bad');
-  saveSchoolCfg(code, cfg);
-  A._nsLink = appBase() + '?j=' + b64urlEnc(JSON.stringify({ code, cfg }));
-  const out = document.getElementById('nsOut');
-  out.innerHTML = `<div class="card" style="margin-top:12px">
-    <h3 style="margin-top:0">${icon('check')}تم ربط مدرستك ✓</h3>
-    <p class="muted small">هذا رابط مدرستك — وزّعه على أولياء الأمور والكادر (ضعه بالباركود وفيسبوك):</p>
-    <div dir="ltr" style="word-break:break-all;background:var(--soft);padding:10px;border-radius:10px;font-size:12px">${esc(A._nsLink)}</div>
-    <div class="btns" style="margin-top:10px">
-      <button class="btn" onclick="A.nsCopy()">${icon('copy', 'sm')}نسخ الرابط</button>
-      <button class="btn pri" onclick="A.nsOpen()">${icon('key', 'sm')}افتح مدرستي الآن</button>
-    </div>
-    <div id="nsQR" style="text-align:center;margin-top:14px"></div>
-    <p class="muted small" style="margin-top:12px">الخطوة التالية: اضغط «افتح مدرستي الآن» ← «بوابة إدارة المدرسة» وأكمل التهيئة (اسم المدرسة، شعارها، حساب الإدارة)، ثم أضف الطلاب.</p>
-  </div>`;
-  loadScript(QR_LIB).then(() => { const q = document.getElementById('nsQR'); if (q) q.innerHTML = `<div style="width:180px;margin:0 auto">${qrSVG(A._nsLink)}</div><p class="muted small" style="margin-top:6px">رمز QR لمدرستك</p>`; }).catch(() => {});
+  const btn = document.getElementById('nsBtn'); if (btn) btn.disabled = true;
+  try {
+    const code = await genSchoolCode();
+    await centerSet('schools', code, { cfg, name, at: Date.now() });
+    saveSchoolCfg(code, cfg);
+    A._nsLink = appBase() + '?s=' + code; A._nsCode = code;
+    const out = document.getElementById('nsOut');
+    out.innerHTML = `<div class="card" style="margin-top:12px">
+      <h3 style="margin-top:0">${icon('check')}تم إنشاء مدرستك ✓</h3>
+      <p class="muted small" style="margin:0 0 4px">رمز مدرستك (أعطِه للكادر التدريسي):</p>
+      <div style="font-size:30px;font-weight:800;letter-spacing:4px;color:var(--pri);text-align:center;background:var(--soft);padding:12px;border-radius:12px">${code}</div>
+      <p class="muted small" style="margin:14px 0 4px">رابط مدرستك (لأولياء الأمور — بالباركود وفيسبوك):</p>
+      <div dir="ltr" style="word-break:break-all;background:var(--soft);padding:10px;border-radius:10px;font-size:13px">${esc(A._nsLink)}</div>
+      <div class="btns" style="margin-top:10px">
+        <button class="btn" onclick="A.nsCopy()">${icon('copy', 'sm')}نسخ الرابط</button>
+        <button class="btn pri" onclick="A.nsOpen()">${icon('key', 'sm')}افتح مدرستي الآن</button>
+      </div>
+      <div id="nsQR" style="text-align:center;margin-top:14px"></div>
+      <p class="muted small" style="margin-top:12px">الخطوة التالية: «افتح مدرستي الآن» ← «بوابة إدارة المدرسة» وأكمل التهيئة (الشعار، حساب الإدارة)، ثم أضف الطلاب.</p>
+    </div>`;
+    loadScript(QR_LIB).then(() => { const q = document.getElementById('nsQR'); if (q) q.innerHTML = `<div style="width:180px;margin:0 auto">${qrSVG(A._nsLink)}</div><p class="muted small" style="margin-top:6px">رمز QR لمدرستك</p>`; }).catch(() => {});
+    toast('تم إنشاء مدرستك', 'ok');
+  } catch (e) {
+    toast('تعذّر الاتصال بالدليل المركزي، تأكد من الإنترنت وأعد المحاولة', 'bad');
+  } finally { const b = document.getElementById('nsBtn'); if (b) b.disabled = false; }
 };
 A.nsCopy = () => { navigator.clipboard?.writeText(A._nsLink || ''); toast('تم نسخ الرابط', 'ok'); };
 A.nsOpen = () => { if (A._nsLink) location.href = A._nsLink; };
@@ -1394,6 +1448,10 @@ async function boot() {
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
   app().innerHTML = loadingHTML('جارِ تشغيل التطبيق…');
   if (new URLSearchParams(location.search).get('new') === '1') return VIEWS.newschool();
+  if (!FIREBASE_CONFIG && PENDING_SCHOOL) {
+    try { const rec = await centerGet('schools', PENDING_SCHOOL); if (rec && rec.cfg && rec.cfg.apiKey) { FIREBASE_CONFIG = rec.cfg; saveSchoolCfg(PENDING_SCHOOL, rec.cfg); } } catch (e) {}
+  }
+  if (!FIREBASE_CONFIG) { FIREBASE_CONFIG = SCHOOLS[DEFAULT_SCHOOL] || null; try { localStorage.setItem('tk_school', DEFAULT_SCHOOL); } catch (e) {} }
   if (!DEMO) {
     try { await initFirebase(); DB = FireDB; AU = FireAuth; }
     catch (e) { app().innerHTML = `<div class="wrap"><div class="card" style="margin-top:40px;text-align:center">${icon('alert', 'lg')}<h3 style="justify-content:center">تعذّر تشغيل التطبيق</h3><p class="muted">يرجى التأكد من الاتصال بالإنترنت ثم إعادة المحاولة.</p><button class="btn pri" onclick="location.reload()">${icon('refresh', 'sm')}إعادة المحاولة</button></div></div>`; return; }
