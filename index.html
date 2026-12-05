@@ -1425,7 +1425,8 @@ A.settings = () => {
     <div class="sec-t">التطبيق</div>
     <div class="list">
       <button class="li" style="border:0;border-bottom:1px solid var(--line);background:none;width:100%;text-align:right;cursor:pointer" onclick="A.about()"><span class="num">${icon('info', 'sm')}</span><div class="t"><b>حول التطبيق</b><small>الإصدار ${APP_VERSION}</small></div>${icon('chev', 'sm')}</button>
-      <button class="li" style="border:0;background:none;width:100%;text-align:right;cursor:pointer" onclick="A.devCard()"><span class="num">${icon('phone', 'sm')}</span><div class="t"><b>التواصل مع المطور</b><small>${esc(DEV.name)}</small></div>${icon('chev', 'sm')}</button>
+      <button class="li" style="border:0;border-bottom:1px solid var(--line);background:none;width:100%;text-align:right;cursor:pointer" onclick="A.devCard()"><span class="num">${icon('phone', 'sm')}</span><div class="t"><b>التواصل مع المطور</b><small>${esc(DEV.name)}</small></div>${icon('chev', 'sm')}</button>
+      <button class="li" style="border:0;background:none;width:100%;text-align:right;cursor:pointer" onclick="A.devGate()"><span class="num">${icon('key', 'sm')}</span><div class="t"><b>بوابة المطور</b><small>خاصة بمطوّر المنصة</small></div>${icon('chev', 'sm')}</button>
     </div>`);
 };
 A.logout = async () => { await AU.logout(); gatesLock(); S.me = null; if (S.meBy) S.meBy[S.slot] = null; dropCache(); A.closeModal(); setTimeout(() => { NAV.length = 0; VIEWS.welcome(); }, 30); toast('تم تسجيل الخروج'); };
@@ -3455,7 +3456,7 @@ async function schoolSettings(m) {
     <label class="f"><span>اسم المدرسة</span><input class="in" id="ssN" value="${esc(s.name)}"></label>
     <label class="f"><span>السنة الدراسية</span><input class="in" id="ssY" value="${esc(s.year)}" dir="ltr"></label>
     <label class="f"><span>رابط صفحة المدرسة على فيسبوك</span><input class="in" id="ssF" value="${esc(s.fb || '')}" dir="ltr" placeholder="https://facebook.com/..."></label>
-    ${IS_ADALA ? `<label class="f"><span>رابط تحميل التطبيق (APK) — يُطبع رمز QR على بطاقات الكودات</span><input class="in" id="ssK" value="${esc(apkUrl())}" dir="ltr" placeholder="https://drive.google.com/file/d/..."></label>
+    ${false ? `<label class="f"><span>رابط تحميل التطبيق (APK) — يُطبع رمز QR على بطاقات الكودات</span><input class="in" id="ssK" value="${esc(apkUrl())}" dir="ltr" placeholder="https://drive.google.com/file/d/..."></label>
     <label class="f"><span>رابط خدمة الإشعارات</span><input class="in" id="ssU" value="${esc(s.pushUrl || '')}" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec"></label>` : ''}
     <label class="f"><span>صيغة التاريخ في الرسائل والاستدعاءات</span><select class="in" id="ssD"><option value="num" ${s.dateFmt !== 'names' ? 'selected' : ''}>بالأرقام: 22/11/2026</option><option value="names" ${s.dateFmt === 'names' ? 'selected' : ''}>بأسماء الأشهر: 22 تشرين الثاني 2026</option></select></label>
     <div class="grid2"><label class="f"><span>حد الغياب للتنبيه</span><input class="in" id="ssA" value="${absLimit()}" inputmode="numeric" dir="ltr"></label>
@@ -3466,9 +3467,9 @@ async function schoolSettings(m) {
 A.saveSchool = () => busy('#ssB', async () => {
   const fb = val('ssF');
   if (fb && !/^https?:\/\/([a-z0-9-]+\.)*(facebook\.com|fb\.com|fb\.me)\//i.test(fb)) return toast('يجب أن يكون الرابط رابط فيسبوك يبدأ بـ https://', 'bad');
-  const pu = IS_ADALA ? val('ssU').replace(/\/+$/, '') : (S.school.pushUrl || '');
+  const pu = S.school.pushUrl || '';
   if (pu && !/^https:\/\/[a-z0-9.-]+(\/[\w.\/-]*)?$/i.test(pu)) return toast('يجب أن يبدأ رابط خدمة الإشعارات بـ https://', 'bad');
-  const ak = IS_ADALA ? val('ssK') : (S.school.apkUrl || '');
+  const ak = S.school.apkUrl || '';
   if (ak && !/^https:\/\/\S+$/i.test(ak)) return toast('يجب أن يبدأ رابط تحميل التطبيق بـ https://', 'bad');
   const patch = { name: val('ssN') || APP_NAME, year: val('ssY'), fb, pushUrl: pu, apkUrl: ak, dateFmt: val('ssD') === 'names' ? 'names' : 'num', absenceLimit: Math.max(1, +toEn(val('ssA')) || 10), passMark: Math.max(1, +toEn(val('ssP')) || 50), exams: [...new Set(val('ssE').split('\n').map(safeKey).filter(Boolean))] };
   await DB.update('config', 'school', patch); Object.assign(S.school, patch); await log('تعديل إعدادات المدرسة', ''); toast('تم حفظ الإعدادات', 'ok'); refresh();
@@ -3543,9 +3544,9 @@ const COLLS = ['config', 'staff', 'classes', 'students', 'timetables', 'announce
 const subTabs = (key, tabs) => { tabs = tabs.filter(t => t[2] !== false); if (!tabs.find(t => t[0] === S[key])) S[key] = tabs[0][0];
   return tabs.length < 2 ? '' : `<div class="seg" style="margin-bottom:12px">${tabs.map(([k, t]) => `<button class="${S[key] === k ? 'on' : ''}" onclick="S.${key}='${k}';refresh()">${t}</button>`).join('')}</div>`; };
 ADM.school = async m => {
-  const tb = subTabs('scT', [['set', 'إعدادات المدرسة', can('settings')], ['bk', 'النسخ الاحتياطي', can('backup')], ['links', 'روابط المشروع', S.me.role === 'admin' && IS_ADALA], ['info', 'معلومات مدرستي', S.me.role === 'admin' && !IS_ADALA]]);
+  const tb = subTabs('scT', [['set', 'إعدادات المدرسة', can('settings')], ['bk', 'النسخ الاحتياطي', can('backup')], ['info', 'معلومات مدرستي', S.me.role === 'admin']]);
   m.innerHTML = tb + '<div id="subBody"></div>'; const b = $('#subBody');
-  return S.scT === 'bk' ? ADM.backup(b) : S.scT === 'links' ? projectLinks(b) : S.scT === 'info' ? schoolInfo(b) : schoolSettings(b);
+  return S.scT === 'bk' ? ADM.backup(b) : S.scT === 'info' ? schoolInfo(b) : schoolSettings(b);
 };
 // ---------- معلومات المدرسة على المنصة (لمدراء المدارس غير العدالة) ----------
 function schoolInfo(m) {
@@ -3564,6 +3565,84 @@ function schoolInfo(m) {
     <div class="card" style="margin-top:10px"><h3>${icon('info')}الدعم الفني</h3>
       <p class="muted small" style="margin-top:0">${esc(DEV.name)}</p><div class="btns">${ph}</div></div>`;
 }
+// ================= بوابة المطور (برمز سري، خارج كل المدارس) =================
+// الرمز ما محفوظ بالكود: محفوظ بصمته فقط (PBKDF2)، فما ينعرف من قراءة الكود
+const DEV_HASH = 'edb68dfeedd5a135af840e9d9557fac77e4305f793ea1c22b106bd24f88c2af2';
+async function devHash(pw) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const b = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode('tkamul-dev-v1'), iterations: 200000, hash: 'SHA-256' }, k, 256);
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+A.devGate = () => {
+  if (S.devOk) return A.devPanel();
+  openModal('بوابة المطور', `<label class="f"><span>الرمز السري</span><input class="in" id="dvP" type="password" dir="ltr" autocomplete="off" onkeydown="if(event.key==='Enter')A.devTry()"></label>
+    <button class="btn pri block" id="dvB" onclick="A.devTry()">${icon('key', 'sm')}دخول</button>`);
+  setTimeout(() => $('#dvP')?.focus(), 200);
+};
+A.devTry = () => busy('#dvB', async () => {
+  const pw = ($('#dvP')?.value || '').trim().toLowerCase();
+  if (!pw) return;
+  const h = await devHash(pw);
+  // الرمز الحالي محفوظ ببصمته بالمشروع المركزي (يتغير من داخل البوابة). رمز الكود يشتغل بس إذا ما تغيّر بعد
+  const r = await centerGet('devkeys', h);
+  const ok = r ? !r.revoked : h === DEV_HASH;
+  if (!ok) { await new Promise(r => setTimeout(r, 1200)); return toast('الرمز غير صحيح', 'bad'); }
+  S.devOk = 1; S.devH = h; A.devPanel();
+});
+const DEV_LINKS = [
+  ['مستودع GitHub (الكود)', 'https://github.com/luayhameed333-glitch/adala-school'],
+  ['موقع المنصة (الآيفون والمتصفح)', IPHONE_URL],
+  ['رابط تحميل APK الموحّد', APK_URL],
+  ['المشروع المركزي tkamul-center (دليل المدارس)', 'https://console.firebase.google.com/project/tkamul-center/firestore/data'],
+  ['قواعد المشروع المركزي', 'https://console.firebase.google.com/project/tkamul-center/firestore/rules'],
+  ['Firebase العدالة (adala-school)', 'https://console.firebase.google.com/project/adala-school'],
+  ['مشروع الإشعارات Apps Script (للتعديل)', 'https://script.google.com/home/projects/1rXhpcgAdjNBHUY0f1SvtwF_WE6_IWkLUwmkWh_5S6l3gG_mRCaRHVbuX/edit'],
+  ['خدمة الإشعارات (exec)', 'https://script.google.com/macros/s/AKfycby9uBsRjrRhqaOzyVH94vRtQGTRojloGSK2rg3Wu4D3P3I4ZnV1cdAAccaA0c_YAUE54w/exec'],
+  ['PWABuilder (بناء APK)', 'https://www.pwabuilder.com/'],
+  ['صفحة تسجيل مدرسة جديدة', IPHONE_URL + '?new=1'],
+  ['الشاشة المحايدة (للتجربة)', IPHONE_URL + '?home=1']
+];
+A.devPanel = async () => {
+  const lk = DEV_LINKS.map(([lb, u], i) => `<div class="li" style="align-items:center"><div class="t"><b style="font-size:13px">${lb}</b><small dir="ltr" style="word-break:break-all">${esc(u.replace(/^https:\/\//, ''))}</small></div>
+    <div class="btns" style="flex:none;gap:4px"><a class="btn sm" href="${esc(u)}" target="_blank" rel="noopener">${icon('eye', 'sm')}</a><button class="btn sm" onclick="navigator.clipboard?.writeText(DEV_LINKS[${i}][1]);toast('تم النسخ')">${icon('clipboard', 'sm')}</button></div></div>`).join('');
+  openModal('بوابة المطور', `<div class="sec-t" style="margin-top:0">${icon('school', 'sm')}المدارس على المنصة</div><div id="dvS">${loadingHTML()}</div>
+    <div class="sec-t">${icon('link', 'sm')}روابط مشاريعي</div><div class="card" style="padding:4px 12px">${lk}</div>
+    <div class="sec-t">أدوات</div>
+    <div class="btns"><button class="btn" id="dvSy" onclick="A.devSync()">${icon('refresh', 'sm')}مزامنة أكواد هذه المدرسة</button><button class="btn" onclick="S.devOk=0;A.closeModal();toast('تم قفل بوابة المطور')">${icon('logout', 'sm')}قفل</button></div>
+    <div class="sec-t">${icon('key', 'sm')}تغيير رمز بوابة المطور</div>
+    <div class="card"><label class="f"><span>الرمز الجديد (8 مراتب أو أكثر)</span><input class="in" id="dvN1" type="password" dir="ltr" autocomplete="new-password"></label>
+      <label class="f"><span>أعد كتابة الرمز الجديد</span><input class="in" id="dvN2" type="password" dir="ltr" autocomplete="new-password"></label>
+      <button class="btn pri block" id="dvC" onclick="A.devChange()">${icon('check', 'sm')}تغيير الرمز</button>
+      <p class="hint" style="margin-bottom:0">بعد التغيير يبطل الرمز القديم بكل الأجهزة والمدارس.</p></div>`);
+  try {
+    const c = await centerInit(), fs = FB.fs;
+    const [ss, cnt] = await Promise.all([fs.getDocs(fs.collection(c.db, 'schools')), centerGet('meta', 'counter')]);
+    const list = ss.docs.map(d => ({ code: d.id, ...d.data() })).sort((a, b) => (+a.code || 0) - (+b.code || 0));
+    const row = (code, name, pid, at) => `<div class="li"><span class="num">${esc(code)}</span><div class="t"><b>${esc(name || '')}</b><small>${at ? fmtDate(at) : 'مدمجة بالكود'}${pid ? ' · <span dir="ltr">' + esc(pid) + '</span>' : ''}</small></div>
+      <div class="btns" style="flex:none;gap:4px">${pid ? `<a class="btn sm" href="https://console.firebase.google.com/project/${esc(pid)}" target="_blank" rel="noopener">Firebase</a>` : ''}<a class="btn sm" href="${esc(appBase() + '?s=' + code)}" target="_blank" rel="noopener">${icon('eye', 'sm')}</a></div></div>`;
+    const el = $('#dvS'); if (!el) return;
+    el.innerHTML = `<div class="grid2" style="margin-bottom:8px"><div class="card" style="text-align:center;padding:10px"><b style="font-size:22px">${list.length + 1}</b><div class="muted small">مدرسة</div></div><div class="card" style="text-align:center;padding:10px"><b style="font-size:22px">${cnt?.n || 1}</b><div class="muted small">آخر رقم بالعدّاد</div></div></div>
+      <div class="card" style="padding:4px 12px">${row('1', 'ثانوية العدالة للبنين', 'adala-school', 0)}${list.map(x => row(x.code, x.name, x.cfg?.projectId, x.at)).join('')}</div>`;
+  } catch (e) { const el = $('#dvS'); if (el) el.innerHTML = `<div class="alert bad">تعذّر تحميل قائمة المدارس: ${esc(String(e?.message || e))}</div>`; }
+};
+A.devChange = () => busy('#dvC', async () => {
+  const a = ($('#dvN1')?.value || '').trim().toLowerCase(), b = ($('#dvN2')?.value || '').trim().toLowerCase();
+  if (a.length < 8) return toast('يجب ألا يقل الرمز عن 8 مراتب', 'bad');
+  if (a !== b) return toast('الرمزان غير متطابقين', 'bad');
+  const nh = await devHash(a);
+  if (nh === S.devH) return toast('هذا هو الرمز الحالي نفسه', 'bad');
+  try {
+    await centerSet('devkeys', nh, { prev: S.devH, at: Date.now() });
+    await centerSet('devkeys', S.devH, { revoked: true, by: nh });
+  } catch (e) { return toast('تعذّر تغيير الرمز. تأكد من تحديث قواعد المشروع المركزي ومن الإنترنت', 'bad'); }
+  S.devH = nh; $('#dvN1').value = ''; $('#dvN2').value = '';
+  toast('تم تغيير رمز بوابة المطور', 'ok');
+});
+A.devSync = () => busy('#dvSy', async () => {
+  if (DEMO || !DB || !S.me) return toast('افتح بوابة إدارة المدرسة أولاً ثم أعد المحاولة', 'bad');
+  LS.del('tk_codes_synced_' + SCHOOL_CODE); await syncCodesOnce();
+  toast(LS.get('tk_codes_synced_' + SCHOOL_CODE) ? 'تمت مزامنة الأكواد مع الدليل المركزي' : 'تعذّرت المزامنة', LS.get('tk_codes_synced_' + SCHOOL_CODE) ? 'ok' : 'bad');
+});
 // ---------- روابط ومعلومات المشروع (للإدارة فقط) ----------
 async function projectLinks(m) {
   m.innerHTML = loadingHTML();
@@ -3573,6 +3652,7 @@ async function projectLinks(m) {
     app: saved.app ?? appBase(),
     push: saved.push ?? pushUrl(),
     firebase: saved.firebase ?? 'https://console.firebase.google.com/project/adala-school',
+    center: saved.center ?? 'https://console.firebase.google.com/project/tkamul-center/firestore/data',
     apk: saved.apk ?? (apkUrl() || ''),
     iphone: saved.iphone ?? IPHONE_URL,
     pushproj: saved.pushproj ?? 'https://script.google.com/home/projects/1rXhpcgAdjNBHUY0f1SvtwF_WE6_IWkLUwmkWh_5S6l3gG_mRCaRHVbuX/edit',
@@ -3580,7 +3660,7 @@ async function projectLinks(m) {
     pid: saved.pid ?? 'adala-school',
     notes: saved.notes ?? ''
   };
-  const fields = [['repo', 'مستودع GitHub (الكود)'], ['app', 'رابط الأندرويد (فتح بالمتصفح)'], ['apk', 'رابط APK (تحميل من درايف)'], ['iphone', 'رابط الآيفون (سفاري ← إضافة للشاشة)'], ['pushproj', 'مشروع الإشعارات Apps Script (للتعديل)'], ['push', 'خدمة الإشعارات (تشغيل exec)'], ['firebase', 'لوحة Firebase'], ['pkg', 'اسم الحزمة'], ['pid', 'معرّف مشروع Firebase']];
+  const fields = [['repo', 'مستودع GitHub (الكود)'], ['app', 'رابط الأندرويد (فتح بالمتصفح)'], ['apk', 'رابط APK (تحميل من درايف)'], ['iphone', 'رابط الآيفون (سفاري ← إضافة للشاشة)'], ['pushproj', 'مشروع الإشعارات Apps Script (للتعديل)'], ['push', 'خدمة الإشعارات (تشغيل exec)'], ['firebase', 'لوحة Firebase'], ['center', 'المشروع المركزي (دليل المدارس tkamul-center)'], ['pkg', 'اسم الحزمة'], ['pid', 'معرّف مشروع Firebase']];
   m.innerHTML = `<div class="alert warn" style="margin-bottom:12px">${icon('info', 'sm')} صفحة للإدارة فقط. لا تخزّن هنا كلمات السر أو ملف التوقيع (keystore) أو مفتاح الخدمة. واحتفظ بنسخة من هذه الروابط خارج التطبيق أيضاً للأمان.</div>
     <div class="card">${fields.map(([k, lb]) => `<label class="f"><span>${lb}</span><input class="in" id="pl_${k}" dir="ltr" value="${esc(d[k] || '')}"></label>
       <div class="btns" style="margin:-6px 0 12px">${/^https?:/.test(d[k] || '') ? `<a class="btn sm" href="${esc(d[k])}" target="_blank" rel="noopener">${icon('eye', 'sm')}فتح</a>` : ''}<button class="btn sm" type="button" onclick="A.copyLink('pl_${k}')">${icon('clipboard', 'sm')}نسخ</button><button class="btn sm" type="button" onclick="A.shareLink('pl_${k}')">${icon('upload', 'sm')}مشاركة</button></div>`).join('')}
@@ -3590,7 +3670,7 @@ async function projectLinks(m) {
 A.copyLink = id => { const v = val(id); if (!v) return; navigator.clipboard?.writeText(v); toast('تم النسخ'); };
 A.shareLink = async id => { const v = val(id); if (!v) return; try { if (navigator.share) { await navigator.share(/^https?:/.test(v) ? { url: v } : { text: v }); return; } } catch (e) { return; } navigator.clipboard?.writeText(v); toast('تم النسخ (المشاركة غير متاحة)'); };
 A.saveLinks = () => busy('#plB', async () => {
-  const keys = ['repo', 'app', 'apk', 'iphone', 'pushproj', 'push', 'firebase', 'pkg', 'pid'];
+  const keys = ['repo', 'app', 'apk', 'iphone', 'pushproj', 'push', 'firebase', 'center', 'pkg', 'pid'];
   const data = {}; keys.forEach(k => data[k] = val('pl_' + k).trim()); data.notes = val('pl_notes').trim();
   await DB.set('private', 'links', data); await log('تحديث روابط المشروع', '');
   toast('تم الحفظ', 'ok'); refresh();
