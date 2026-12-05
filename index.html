@@ -1513,7 +1513,7 @@ A.landSchool = async (kind) => {
   if (SCHOOL_ALIAS[code]) { location.href = appBase() + '?s=' + SCHOOL_ALIAS[code] + g; return; }
   const b = document.getElementById('lnSchB'); if (b) b.disabled = true;
   const r = await centerGet('schools', code);
-  if (!r || !r.cfg) { if (b) b.disabled = false; return toast('رمز المدرسة غير صحيح، تأكد منه مع إدارة مدرستك', 'bad'); }
+  if (!r || !r.cfg || r.deleted) { if (b) b.disabled = false; return toast('رمز المدرسة غير صحيح، تأكد منه مع إدارة مدرستك', 'bad'); }
   try { localStorage.setItem('tk_cfg_' + code, JSON.stringify(r.cfg)); } catch (e) {}
   location.href = appBase() + '?s=' + code + g;
 };
@@ -1577,7 +1577,7 @@ async function boot() {
   if (new URLSearchParams(location.search).get('new') === '1') return VIEWS.newschool();
   if (NEUTRAL_START) return VIEWS.landing();
   if (!FIREBASE_CONFIG && PENDING_SCHOOL) {
-    try { const rec = await centerGet('schools', PENDING_SCHOOL); if (rec && rec.cfg && rec.cfg.apiKey) { FIREBASE_CONFIG = rec.cfg; saveSchoolCfg(PENDING_SCHOOL, rec.cfg); } } catch (e) {}
+    try { const rec = await centerGet('schools', PENDING_SCHOOL); if (rec && rec.cfg && rec.cfg.apiKey && !rec.deleted) { FIREBASE_CONFIG = rec.cfg; saveSchoolCfg(PENDING_SCHOOL, rec.cfg); } } catch (e) {}
     if (!FIREBASE_CONFIG) { VIEWS.landing(); return toast('تعذّر العثور على المدرسة. تأكد من الرمز والاتصال بالإنترنت', 'bad'); }
   }
   if (!FIREBASE_CONFIG) { FIREBASE_CONFIG = SCHOOLS[DEFAULT_SCHOOL] || null; try { localStorage.setItem('tk_school', DEFAULT_SCHOOL); } catch (e) {} }
@@ -3617,14 +3617,25 @@ A.devPanel = async () => {
   try {
     const c = await centerInit(), fs = FB.fs;
     const [ss, cnt] = await Promise.all([fs.getDocs(fs.collection(c.db, 'schools')), centerGet('meta', 'counter')]);
-    const list = ss.docs.map(d => ({ code: d.id, ...d.data() })).sort((a, b) => (+a.code || 0) - (+b.code || 0));
+    const list = ss.docs.map(d => ({ code: d.id, ...d.data() })).filter(x => !x.deleted).sort((a, b) => (+a.code || 0) - (+b.code || 0));
     const row = (code, name, pid, at) => `<div class="li"><span class="num">${esc(code)}</span><div class="t"><b>${esc(name || '')}</b><small>${at ? fmtDate(at) : 'مدمجة بالكود'}${pid ? ' · <span dir="ltr">' + esc(pid) + '</span>' : ''}</small></div>
-      <div class="btns" style="flex:none;gap:4px">${pid ? `<a class="btn sm" href="https://console.firebase.google.com/project/${esc(pid)}" target="_blank" rel="noopener">Firebase</a>` : ''}<a class="btn sm" href="${esc(appBase() + '?s=' + code)}" target="_blank" rel="noopener">${icon('eye', 'sm')}</a></div></div>`;
+      <div class="btns" style="flex:none;gap:4px">${pid ? `<a class="btn sm" href="https://console.firebase.google.com/project/${esc(pid)}" target="_blank" rel="noopener">Firebase</a>` : ''}<a class="btn sm" href="${esc(appBase() + '?s=' + code)}" target="_blank" rel="noopener">${icon('eye', 'sm')}</a>${code !== '1' ? `<button class="btn sm danger" onclick="A.devDel('${esc(code)}')" aria-label="حذف">${icon('trash', 'sm')}</button>` : ''}</div></div>`;
     const el = $('#dvS'); if (!el) return;
     el.innerHTML = `<div class="grid2" style="margin-bottom:8px"><div class="card" style="text-align:center;padding:10px"><b style="font-size:22px">${list.length + 1}</b><div class="muted small">مدرسة</div></div><div class="card" style="text-align:center;padding:10px"><b style="font-size:22px">${cnt?.n || 1}</b><div class="muted small">آخر رقم بالعدّاد</div></div></div>
       <div class="card" style="padding:4px 12px">${row('1', 'ثانوية العدالة للبنين', 'adala-school', 0)}${list.map(x => row(x.code, x.name, x.cfg?.projectId, x.at)).join('')}</div>`;
   } catch (e) { const el = $('#dvS'); if (el) el.innerHTML = `<div class="alert bad">تعذّر تحميل قائمة المدارس: ${esc(String(e?.message || e))}</div>`; }
 };
+// حذف مدرسة من الدليل: يتطلب رمز المطور (يتحقق منه الخادم)، وبياناتها بمشروعها ما تنمسح
+A.devDel = code => busy(null, async () => {
+  if (!await confirmBox(`حذف المدرسة رقم ${code} من المنصة؟ ما تگدر تفتح بعد برقمها. بياناتها تبقى بمشروع Firebase مالتها.`, { ok: 'حذف', danger: true })) return;
+  try {
+    const c = await centerInit(), fs = FB.fs, b = fs.writeBatch(c.db);
+    b.set(fs.doc(c.db, 'devlog', 'del_' + code), { dk: S.devH, at: Date.now() });
+    b.update(fs.doc(c.db, 'schools', code), { deleted: true, delAt: Date.now() });
+    await b.commit();
+    toast('تم حذف المدرسة', 'ok'); A.devPanel();
+  } catch (e) { toast('تعذّر الحذف. تأكد من تحديث قواعد المشروع المركزي', 'bad'); }
+});
 A.devChange = () => busy('#dvC', async () => {
   const a = ($('#dvN1')?.value || '').trim().toLowerCase(), b = ($('#dvN2')?.value || '').trim().toLowerCase();
   if (a.length < 8) return toast('يجب ألا يقل الرمز عن 8 مراتب', 'bad');
@@ -3639,7 +3650,8 @@ A.devChange = () => busy('#dvC', async () => {
   toast('تم تغيير رمز بوابة المطور', 'ok');
 });
 A.devSync = () => busy('#dvSy', async () => {
-  if (DEMO || !DB || !S.me) return toast('افتح بوابة إدارة المدرسة أولاً ثم أعد المحاولة', 'bad');
+  if (!S.me && !DEMO && DB) { try { useSlot('admin'); await FB.auth?.authStateReady?.(); await loadMe(); } catch (e) { } }
+  if (DEMO || !DB || !S.me) return toast('سجّل دخولك ببوابة الإدارة بهذا الجهاز مرة، ثم أعد المحاولة', 'bad');
   LS.del('tk_codes_synced_' + SCHOOL_CODE); await syncCodesOnce();
   toast(LS.get('tk_codes_synced_' + SCHOOL_CODE) ? 'تمت مزامنة الأكواد مع الدليل المركزي' : 'تعذّرت المزامنة', LS.get('tk_codes_synced_' + SCHOOL_CODE) ? 'ok' : 'bad');
 });
