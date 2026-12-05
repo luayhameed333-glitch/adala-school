@@ -3633,7 +3633,7 @@ A.devPanel = async () => {
   openModal('بوابة المطور', `<div class="sec-t" style="margin-top:0">${icon('school', 'sm')}المدارس على المنصة</div><div id="dvS">${loadingHTML()}</div>
     <div class="sec-t">${icon('link', 'sm')}روابط مشاريعي</div><div class="card" style="padding:4px 12px">${lk}</div>
     <div class="sec-t">أدوات</div>
-    <div class="btns"><button class="btn" id="dvSy" onclick="A.devSync()">${icon('refresh', 'sm')}مزامنة أكواد هذه المدرسة</button><button class="btn" onclick="S.devOk=0;A.closeModal();toast('تم قفل بوابة المطور')">${icon('logout', 'sm')}قفل</button></div>
+    <div class="btns"><button class="btn ok" id="dvT" onclick="A.devTest()">${icon('bell', 'sm')}إشعار تجريبي (المركزية)</button><button class="btn" id="dvSy" onclick="A.devSync()">${icon('refresh', 'sm')}مزامنة أكواد هذه المدرسة</button><button class="btn" onclick="S.devOk=0;A.closeModal();toast('تم قفل بوابة المطور')">${icon('logout', 'sm')}قفل</button></div>
     <div class="sec-t">${icon('key', 'sm')}تغيير رمز بوابة المطور</div>
     <div class="card"><label class="f"><span>الرمز الجديد (8 مراتب أو أكثر)</span><input class="in" id="dvN1" type="password" dir="ltr" autocomplete="new-password"></label>
       <label class="f"><span>أعد كتابة الرمز الجديد</span><input class="in" id="dvN2" type="password" dir="ltr" autocomplete="new-password"></label>
@@ -3675,6 +3675,17 @@ A.devChange = () => busy('#dvC', async () => {
   } catch (e) { return toast('تعذّر تغيير الرمز. تأكد من تحديث قواعد المشروع المركزي ومن الإنترنت', 'bad'); }
   S.devH = nh; $('#dvN1').value = ''; $('#dvN2').value = '';
   toast('تم تغيير رمز بوابة المطور', 'ok');
+});
+// يرسل إشعاراً تجريبياً عبر الخدمة المركزية فقط لأول طالب محفوظ بهذا الجهاز، ويعرض رد الخدمة
+A.devTest = () => busy('#dvT', async () => {
+  const k = kids()[0];
+  if (!k) return toast('أضف طالباً في بوابة أولياء الأمور بهذا الجهاز أولاً', 'bad');
+  let au = FB.auth;
+  if (!au?.currentUser && FB.slots) { for (const s of ['admin', 'teacher']) { const a = FB.slots[s]?.auth; if (a) { await a.authStateReady?.(); if (a.currentUser) { au = a; break; } } } }
+  if (!au?.currentUser) return toast('سجّل دخولك ببوابة الإدارة أو الكادر بهذا الجهاز أولاً', 'bad');
+  const r = await pushCall({ items: [{ code: k.code, body: 'إشعار تجريبي من الخدمة المركزية ✓' }] }, au, CENTER_PUSH_URL).catch(e => ({ error: String(e?.message || e) }));
+  openModal('نتيجة الإشعار التجريبي', `<p style="margin-top:0">رد الخدمة المركزية:</p><pre dir="ltr" style="white-space:pre-wrap;background:var(--soft);padding:10px;border-radius:10px;font-size:13px">${esc(JSON.stringify(r, null, 1))}</pre>
+    <p class="hint">إذا ظهر <b dir="ltr">"sent": 1</b> أو أكثر فالمركزية تعمل، ويجب أن يصلك الإشعار خلال ثوانٍ.</p>`);
 });
 A.devSync = () => busy('#dvSy', async () => {
   if (!S.me && !DEMO && DB) { try { useSlot('admin'); await FB.auth?.authStateReady?.(); await loadMe(); } catch (e) { } }
