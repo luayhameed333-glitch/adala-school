@@ -560,8 +560,8 @@ const b64urlEnc = s => { try { return btoa(s).replace(/\+/g, '-').replace(/\//g,
 const b64urlDec = s => { try { return atob(s.replace(/-/g, '+').replace(/_/g, '/')); } catch (e) { return ''; } };
 const schoolCfgCache = code => { try { const v = localStorage.getItem('tk_cfg_' + code); return v ? JSON.parse(v) : null; } catch (e) { return null; } };
 const saveSchoolCfg = (code, cfg) => { try { localStorage.setItem('tk_cfg_' + code, JSON.stringify(cfg)); localStorage.setItem('tk_school', code); } catch (e) {} };
-// رموز رقمية للمدارس المدمجة بالكود (العدالة رمزها 10001 للكادر)
-const SCHOOL_ALIAS = { '10001': 'adala' };
+// رموز المدارس بالتسلسل: العدالة رقم 1، والمدارس الجديدة 2، 3، 4...
+const SCHOOL_ALIAS = { '1': 'adala' };
 const hasAppTraces = () => { try { for (let i = 0; i < localStorage.length; i++) { if ((localStorage.key(i) || '').startsWith('adala_')) return true; } } catch (e) {} return false; };
 const _school = (() => {
   let code = '', cfg = null, pending = '', neutral = false;
@@ -594,7 +594,7 @@ const PENDING_SCHOOL = _school.pending;
 const NEUTRAL_START = _school.neutral;
 const IS_ADALA = SCHOOL_CODE === DEFAULT_SCHOOL;
 const KIDS_KEY = IS_ADALA ? 'adala_kids' : 'adala_kids_' + SCHOOL_CODE;
-const publicSchoolCode = () => IS_ADALA ? '10001' : SCHOOL_CODE;
+const publicSchoolCode = () => IS_ADALA ? '1' : SCHOOL_CODE;
 const studentLink = c => appBase() + (IS_ADALA ? '?code=' : '?s=' + SCHOOL_CODE + '&code=') + c;
 // إعدادات المشروع المركزي (الدليل + الإشعارات) — ثابت لكل المدارس
 const CENTER_CONFIG = {
@@ -824,7 +824,20 @@ async function centerSet(coll, id, data) {
   await FB.fs.setDoc(FB.fs.doc(c.db, coll, id), data, { merge: true });
 }
 async function genSchoolCode() {
-  for (let i = 0; i < 40; i++) { const n = String(Math.floor(10000 + Math.random() * 90000)); if (!SCHOOL_ALIAS[n] && !(await centerGet('schools', n))) return n; }
+  // عدّاد مركزي: كل مدرسة جديدة تاخذ الرقم التالي (العدالة 1). المعاملة تمنع مدرستين ياخذن نفس الرقم
+  const c = await centerInit(), fs = FB.fs, ref = fs.doc(c.db, 'meta', 'counter');
+  return await fs.runTransaction(c.db, async tx => {
+    const snap = await tx.get(ref);
+    let n = snap.exists() ? (snap.data().n || 1) : 1;
+    for (let k = 0; k < 50; k++) {
+      n++;
+      if (SCHOOL_ALIAS[String(n)]) continue;
+      const ex = await tx.get(fs.doc(c.db, 'schools', String(n)));
+      if (!ex.exists()) break;
+    }
+    tx.set(ref, { n, at: Date.now() });
+    return String(n);
+  });
   return String(Date.now()).slice(-5);
 }
 // كود الطالب لازم يكون غير مستخدم بأي مدرسة: نتأكد من الدليل المركزي
@@ -1479,7 +1492,7 @@ A.landGate = kind => {
   }
   const t = kind === 'admin' ? 'بوابة إدارة المدرسة' : 'بوابة الكادر التدريسي';
   openModal(t, `
-    <label class="f"><span>رمز المدرسة (5 أرقام — تحصل عليه من إدارة مدرستك)</span><input class="in" id="lnSch" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="12345" onkeydown="if(event.key==='Enter')A.landSchool('${kind}')"></label>
+    <label class="f"><span>رمز المدرسة (رقم تحصل عليه من إدارة مدرستك)</span><input class="in" id="lnSch" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="مثلاً 12" onkeydown="if(event.key==='Enter')A.landSchool('${kind}')"></label>
     <button class="btn pri block" id="lnSchB" onclick="A.landSchool('${kind}')">${icon('check', 'sm')}متابعة</button>
     <p class="muted small" style="margin-bottom:0">بعدها تدخل باسم المستخدم وكلمة السر التي تعطيك إياها الإدارة.</p>`);
 };
@@ -1493,8 +1506,9 @@ A.landCode = async () => {
 };
 A.landSchool = async (kind) => {
   const g = (kind === 'teacher' || kind === 'admin') ? '&g=' + kind : '';
-  const code = toEn(val('lnSch') || '').replace(/\D/g, '');
-  if (code.length < 4) return toast('اكتب رمز المدرسة', 'bad');
+  let code = toEn(val('lnSch') || '').replace(/\D/g, '');
+  code = code.replace(/^0+/, '');
+  if (!code) return toast('اكتب رمز المدرسة', 'bad');
   if (SCHOOL_ALIAS[code]) { location.href = appBase() + '?s=' + SCHOOL_ALIAS[code] + g; return; }
   const b = document.getElementById('lnSchB'); if (b) b.disabled = true;
   const r = await centerGet('schools', code);
