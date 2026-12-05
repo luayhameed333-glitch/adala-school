@@ -1,11 +1,12 @@
 // عامل الخدمة: يخلي التطبيق ينفتح بسرعة وبدون إنترنت، والتحديثات توصل تلقائياً
-const CACHE = 'adala-v3';
+const CACHE = 'adala-v4';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const req = e.request; if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (req.headers.has('range') || /\.(mp4|webm|apk)$/i.test(url.pathname)) return; // الفيديو والملفات الكبيرة من الشبكة مباشرة
   if (/googleapis\.com$|firebaseio\.com$/.test(url.hostname) && !url.hostname.startsWith('fonts.')) return; // بيانات Firebase ما تنخزن
   if (req.mode === 'navigate' || url.origin === location.origin) {
     // الشبكة أولاً حتى توصل التحديثات، والنسخة المخزنة عند انقطاع النت
