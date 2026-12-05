@@ -3620,7 +3620,8 @@ const DEV_LINKS = [
   ['قواعد المشروع المركزي', 'https://console.firebase.google.com/project/tkamul-center/firestore/rules'],
   ['Firebase العدالة (adala-school)', 'https://console.firebase.google.com/project/adala-school'],
   ['مشروع الإشعارات Apps Script (للتعديل)', 'https://script.google.com/home/projects/1rXhpcgAdjNBHUY0f1SvtwF_WE6_IWkLUwmkWh_5S6l3gG_mRCaRHVbuX/edit'],
-  ['خدمة الإشعارات (exec)', 'https://script.google.com/macros/s/AKfycby9uBsRjrRhqaOzyVH94vRtQGTRojloGSK2rg3Wu4D3P3I4ZnV1cdAAccaA0c_YAUE54w/exec'],
+  ['خدمة الإشعارات المركزية (كل المدارس)', 'https://script.google.com/macros/s/AKfycbzgDMD-JsrF5AvqFCVy0LMWIdpcDcuhx3K7vThWbEviVtVA5amyRqPBSzEmnnwUbZEO/exec'],
+  ['خدمة إشعارات العدالة (exec)', 'https://script.google.com/macros/s/AKfycby9uBsRjrRhqaOzyVH94vRtQGTRojloGSK2rg3Wu4D3P3I4ZnV1cdAAccaA0c_YAUE54w/exec'],
   ['PWABuilder (بناء APK)', 'https://www.pwabuilder.com/'],
   ['صفحة تسجيل مدرسة جديدة', IPHONE_URL + '?new=1'],
   ['فيديو تهيئة قاعدة بيانات المدرسة', IPHONE_URL + 'setup-guide.mp4'],
@@ -3646,7 +3647,9 @@ A.devPanel = async () => {
       <div class="btns" style="flex:none;gap:4px">${pid ? `<a class="btn sm" href="https://console.firebase.google.com/project/${esc(pid)}" target="_blank" rel="noopener">Firebase</a>` : ''}<a class="btn sm" href="${esc(appBase() + '?s=' + code)}" target="_blank" rel="noopener">${icon('eye', 'sm')}</a>${code !== '1' ? `<button class="btn sm danger" onclick="A.devDel('${esc(code)}')" aria-label="حذف">${icon('trash', 'sm')}</button>` : ''}</div></div>`;
     const el = $('#dvS'); if (!el) return;
     el.innerHTML = `<div class="grid2" style="margin-bottom:8px"><div class="card" style="text-align:center;padding:10px"><b style="font-size:22px">${list.length + 1}</b><div class="muted small">مدرسة</div></div><div class="card" style="text-align:center;padding:10px"><b style="font-size:22px">${cnt?.n || 1}</b><div class="muted small">آخر رقم بالعدّاد</div></div></div>
+      <div class="card" style="text-align:center;padding:10px;margin-bottom:8px"><b style="font-size:22px" id="dvPush">…</b><div class="muted small">إشعارات اليوم عبر الخدمة المركزية (الحد المجاني نحو 20 ألف)</div></div>
       <div class="card" style="padding:4px 12px">${row('1', 'ثانوية العدالة للبنين', 'adala-school', 0)}${list.map(x => row(x.code, x.name, x.cfg?.projectId, x.at)).join('')}</div>`;
+    fetch(CENTER_PUSH_URL).then(r => r.json()).then(j => { const e = $('#dvPush'); if (e) e.textContent = j && j.day === new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' }) ? j.sent : 0; }).catch(() => { const e = $('#dvPush'); if (e) e.textContent = '—'; });
   } catch (e) { const el = $('#dvS'); if (el) el.innerHTML = `<div class="alert bad">تعذّر تحميل قائمة المدارس: ${esc(String(e?.message || e))}</div>`; }
 };
 // حذف مدرسة من الدليل: يتطلب رمز المطور (يتحقق منه الخادم)، وبياناتها بمشروعها ما تنمسح
@@ -5025,8 +5028,8 @@ const VAPID_KEY = 'BPerWz4xaZnZRB3_Ao_evBJ3IHuEc3gWN6LHWbzEiy39cJbDY2GfGDkyCaR5Z
 const FB_BASE = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const PUSH_URL = 'https://script.google.com/macros/s/AKfycby9uBsRjrRhqaOzyVH94vRtQGTRojloGSK2rg3Wu4D3P3I4ZnV1cdAAccaA0c_YAUE54w/exec';
 // الإشعارات المركزية لكل المدارس (مشروع tkamul-center). العدالة تبقى على خدمتها الحالية لحين نقلها
-const CENTER_VAPID = '';
-const CENTER_PUSH_URL = '';
+const CENTER_VAPID = 'BBGfrOZRJ13DvVwg5Tu7G-Vt0OaG0io0MZINaaLXt87G9QXTr9tWfx-MZtdQLr2SVn_nJoKDdNRAyJaqPQYRhPA';
+const CENTER_PUSH_URL = 'https://script.google.com/macros/s/AKfycbzgDMD-JsrF5AvqFCVy0LMWIdpcDcuhx3K7vThWbEviVtVA5amyRqPBSzEmnnwUbZEO/exec';
 const pushCentral = () => !IS_ADALA;
 const pushUrl = () => pushCentral() ? CENTER_PUSH_URL : (S.school?.pushUrl || PUSH_URL).trim();
 const pushMessaging = async m => pushCentral() ? m.getMessaging((await centerInit()).app) : m.getMessaging(FB.mainApp || FB.app);
