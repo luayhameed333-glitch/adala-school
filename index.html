@@ -3865,7 +3865,7 @@ function snMark(id) {
 A.staffPush = () => busy('#spB', async () => {
   if (DEMO) return toast('تعمل الإشعارات بعد ربط قاعدة البيانات', 'bad');
   const perm = await Notification.requestPermission();
-  if (perm !== 'granted') return toast('لم يُسمح بالإشعارات. يرجى تفعيلها من إعدادات الهاتف ← التطبيقات ← ثانوية العدالة ← الإشعارات', 'bad');
+  if (perm !== 'granted') return toast('لم يُسمح بالإشعارات. يرجى تفعيلها من إعدادات الهاتف ← التطبيقات ← تكامل ← الإشعارات', 'bad');
   LS.set('adala_staff_push', 1); LS.set('adala_push_off', 0);
   try { await registerPush(true); } catch (e) { LS.set('adala_staff_push', 0); return toast('تعذّر تفعيل الإشعارات، يرجى التأكد من الإنترنت والمحاولة مرة أخرى', 'bad'); }
   toast('تم التفعيل، وستصلك تبليغات الإدارة حتى لو كان التطبيق مغلقاً', 'ok'); refresh();
@@ -5024,8 +5024,13 @@ A.resSend = () => busy('#rsSend', async () => {
 const VAPID_KEY = 'BPerWz4xaZnZRB3_Ao_evBJ3IHuEc3gWN6LHWbzEiy39cJbDY2GfGDkyCaR5Zn_ekyDrl3KRnzH2AM-RKua21Aw';
 const FB_BASE = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const PUSH_URL = 'https://script.google.com/macros/s/AKfycby9uBsRjrRhqaOzyVH94vRtQGTRojloGSK2rg3Wu4D3P3I4ZnV1cdAAccaA0c_YAUE54w/exec';
-const pushUrl = () => (S.school?.pushUrl || PUSH_URL).trim();
-const pushSupported = () => !DEMO && 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
+// الإشعارات المركزية لكل المدارس (مشروع tkamul-center). العدالة تبقى على خدمتها الحالية لحين نقلها
+const CENTER_VAPID = '';
+const CENTER_PUSH_URL = '';
+const pushCentral = () => !IS_ADALA;
+const pushUrl = () => pushCentral() ? CENTER_PUSH_URL : (S.school?.pushUrl || PUSH_URL).trim();
+const pushMessaging = async m => pushCentral() ? m.getMessaging((await centerInit()).app) : m.getMessaging(FB.mainApp || FB.app);
+const pushSupported = () => !DEMO && (!pushCentral() || (!!CENTER_VAPID && !!CENTER_PUSH_URL)) && 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
 const pushOn = () => pushSupported() && Notification.permission === 'granted' && !!LS.get('adala_push_id') && !LS.get('adala_push_off', 0);
 async function sha256hex(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
 
@@ -5036,7 +5041,7 @@ async function registerPush(force = false) {
   if (!(await m.isSupported())) throw new Error('unsupported');
   const reg = await navigator.serviceWorker.register('sw.js');
   await navigator.serviceWorker.ready;
-  const token = await m.getToken(m.getMessaging(FB.mainApp || FB.app), { vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
+  const token = await m.getToken(await pushMessaging(m), { vapidKey: pushCentral() ? CENTER_VAPID : VAPID_KEY, serviceWorkerRegistration: reg });
   if (!token) throw new Error('no-token');
   const dead = new Set(LS.get('adala_dead', [])), k = kids().filter(x => !dead.has(x.code));
   const codes = k.map(x => x.code).slice(0, 10);
@@ -5045,7 +5050,10 @@ async function registerPush(force = false) {
   const sig = JSON.stringify([token, codes, scopes]);
   if (!force && LS.get('adala_push_sig') === sig) return true;
   const id = await sha256hex(token);
-  await DB.set('tokens', id, { token, codes, scopes, at: now() });
+  if (pushCentral()) {
+    const P = x => SCHOOL_CODE + '|' + x;
+    await centerSet('tokens', id, { token, school: SCHOOL_CODE, codes: codes.map(P), scopes: scopes.map(P), at: now() });
+  } else await DB.set('tokens', id, { token, codes, scopes, at: now() });
   LS.set('adala_push_sig', sig); LS.set('adala_push_id', id);
   return true;
 }
@@ -5054,7 +5062,7 @@ A.enablePush = () => busy('#pushBtn', async () => {
   if (DEMO) return toast('تعمل الإشعارات بعد ربط قاعدة البيانات', 'bad');
   if (!pushSupported()) return toast('هذا الهاتف أو المتصفح لا يدعم الإشعارات', 'bad');
   const perm = await Notification.requestPermission();
-  if (perm !== 'granted') return toast('لم يُسمح بالإشعارات. يرجى تفعيلها من إعدادات الهاتف ← التطبيقات ← ثانوية العدالة ← الإشعارات', 'bad');
+  if (perm !== 'granted') return toast('لم يُسمح بالإشعارات. يرجى تفعيلها من إعدادات الهاتف ← التطبيقات ← تكامل ← الإشعارات', 'bad');
   try { await registerPush(true); } catch (e) { return toast('تعذّر تفعيل الإشعارات، يرجى التأكد من الإنترنت والمحاولة مرة أخرى', 'bad'); }
   kids().forEach(k => DB.update('students', k.code, { 'parent.push': now() }).catch(() => { }));
   toast('تم تفعيل الإشعارات، وستصلك أخبار المدرسة حتى لو كان التطبيق مغلقاً', 'ok'); refresh();
@@ -5066,7 +5074,7 @@ function pushCardHTML() {
     <button class="btn ok block" id="pushBtn" style="margin-top:10px" onclick="A.enablePush()">${icon('bell', 'sm')}تفعيل الإشعارات</button></div>`;
 }
 A.pushHelp = () => openModal('إذا لم تصلك الإشعارات', `<ol style="line-height:2;padding-inline-start:20px;margin-top:0">
-  <li>افتح <b>الإعدادات</b> في الهاتف ← <b>التطبيقات</b> ← <b>ثانوية العدالة</b>.</li>
+  <li>افتح <b>الإعدادات</b> في الهاتف ← <b>التطبيقات</b> ← <b>تكامل</b>.</li>
   <li>اضغط <b>الإشعارات</b> وتأكد من تفعيلها.</li>
   <li>اضغط <b>البطارية</b> واختر <b>غير مقيّد</b>، كي لا يوقفه الهاتف.</li>
   <li>ارجع إلى التطبيق واضغط الزر أدناه.</li></ol>
@@ -5097,14 +5105,14 @@ A.pushToggle = async on => {
     set(true, 'مفعّلة في التطبيق والهاتف'); toast('تم تفعيل الإشعارات', 'ok');
   } else {
     LS.set('adala_push_off', 1);
-    try { const m = await import(FB_BASE + 'firebase-messaging.js'); await m.deleteToken(m.getMessaging(FB.mainApp || FB.app)); } catch (e) { }
+    try { const m = await import(FB_BASE + 'firebase-messaging.js'); await m.deleteToken(await pushMessaging(m)); } catch (e) { }
     ['adala_push_id', 'adala_push_sig'].forEach(k => LS.set(k, ''));
     set(false, 'غير مفعّلة'); toast('تم إيقاف الإشعارات على هذا الهاتف');
   }
 };
 A.pushDenied = () => openModal('الإشعارات مقفولة بالهاتف', `<p style="margin-top:0">الهاتف يمنع الإشعارات لهذا التطبيق، ويجب السماح بها من إعداداته مرة واحدة:</p>
   <ol style="line-height:2;padding-inline-start:20px">
-  <li>افتح <b>الإعدادات</b> في الهاتف ← <b>التطبيقات</b> ← <b>ثانوية العدالة</b>.</li>
+  <li>افتح <b>الإعدادات</b> في الهاتف ← <b>التطبيقات</b> ← <b>تكامل</b>.</li>
   <li>اضغط <b>الإشعارات</b> وفعّلها.</li>
   <li>ارجع إلى التطبيق ← الإعدادات ← فعّل <b>الإشعارات</b>.</li></ol>
   <p class="hint">إذا كنت تستخدم المتصفح: اضغط القفل 🔒 بجانب الرابط ← الأذونات ← الإشعارات ← سماح.</p>`);
@@ -5113,13 +5121,13 @@ A.pushDenied = () => openModal('الإشعارات مقفولة بالهاتف',
 async function pushCall(payload, au = FB.auth) {
   const url = pushUrl(); if (!url || DEMO || !au?.currentUser) return null;
   const idToken = await au.currentUser.getIdToken();
-  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...payload, idToken, title: schoolName(), base: appBase() }), redirect: 'follow' });
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...payload, idToken, school: SCHOOL_CODE, title: schoolName(), base: appBase() }), redirect: 'follow' });
   return r.json().catch(() => null);
 }
 // ولي الأمر كتب للمرشد: إشعار لأجهزة المرشدين (الخدمة تتأكد إن الرسالة جديدة فعلاً)
 function pushCounsel(code) {
   const url = pushUrl(); if (!url || DEMO) return;
-  fetch(url, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ cs: code, title: schoolName(), base: appBase() }), redirect: 'follow' }).catch(() => { });
+  fetch(url, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ cs: code, school: SCHOOL_CODE, title: schoolName(), base: appBase() }), redirect: 'follow' }).catch(() => { });
 }
 // جهاز المرشد يستلم رسائل أولياء الأمور
 function syncCsPush() {
