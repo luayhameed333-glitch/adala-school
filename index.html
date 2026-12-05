@@ -576,6 +576,8 @@ const _school = (() => {
         if (SCHOOLS[s]) cfg = SCHOOLS[s];
         else { const c = schoolCfgCache(s); if (c) cfg = c; else pending = s; }
       } else if (q.get('home') === '1') { neutral = true; }
+      // روابط وبطاقات العدالة القديمة (?code= بدون ?s) تفتح العدالة دائماً، حتى لو الجهاز محفوظ عليه مدرسة ثانية
+      else if (q.get('code')) { code = DEFAULT_SCHOOL; cfg = SCHOOLS[DEFAULT_SCHOOL] || null; }
       else {
         let saved = ''; try { saved = localStorage.getItem('tk_school') || ''; } catch (e) {}
         if (saved) { code = saved; cfg = SCHOOLS[saved] || schoolCfgCache(saved) || null; if (!cfg) pending = saved; }
@@ -861,19 +863,17 @@ async function regCodesNow(codes) {
     await b.commit();
   }
 }
+// تسجيل أكواد الطلاب الجدد بالدليل المركزي. إذا فشل (إنترنت ضعيف) تنحفظ وتنعاد تلقائياً عند فتح بوابة الإدارة
+const PEND_KEY = 'tk_pend_codes_' + SCHOOL_CODE;
 function regCodes(codes) {
   if (!codes || !codes.length) return;
   (async () => {
-    try {
-      const c = await centerInit();
-      for (let i = 0; i < codes.length; i += 400) {
-        const b = FB.fs.writeBatch(c.db);
-        codes.slice(i, i + 400).forEach(x => b.set(FB.fs.doc(c.db, 'codes', String(x)), { school: SCHOOL_CODE, at: Date.now() }));
-        await b.commit();
-      }
-    } catch (e) {}
+    const all = [...new Set([...LS.get(PEND_KEY, []), ...codes.map(String)])];
+    LS.set(PEND_KEY, all);
+    try { await regCodesNow(all); LS.set(PEND_KEY, []); } catch (e) {}
   })();
 }
+function flushPendCodes() { const p = LS.get(PEND_KEY, []); if (p.length) regCodes(p); }
 async function genStudentCode() {
   for (let i = 0; i < 40; i++) { const n = String(Math.floor(10000000 + Math.random() * 90000000)); if (!(await centerGet('codes', n))) return n; }
   return String(Date.now()).slice(-8);
@@ -2420,7 +2420,7 @@ VIEWS.admin = async (sec = 'home') => {
   if (!S.me || !isManager()) { await loadMe(); if (!S.me || !isManager()) return replace('login', 'admin'); }
   if (!gateOK('admin')) return replace('login', 'admin');
   LS.set('adala_last_gate', 'admin'); S.ctx = 'admin'; if (sec !== 'home') S.tileEdit = 0;
-  if (!DEMO) setTimeout(syncCodesOnce, 4000);
+  if (!DEMO) setTimeout(() => { syncCodesOnce(); flushPendCodes(); }, 4000);
   const t = ADMIN_TILES.find(x => x[0] === sec);
   shell({ title: sec === 'home' ? 'بوابة إدارة المدرسة' : t?.[2] || schoolName(), sub: sec === 'home' ? `${S.me.name} · ${schoolName()}` : schoolName() });
   try { await loadClasses(); await ADM[sec]($('#main')); } catch (e) { setMain(`<div class="card">${icon('alert')} ${esc(errMsg(e))}</div>`); }
@@ -3880,7 +3880,7 @@ A.staffPush = () => busy('#spB', async () => {
   if (DEMO) return toast('تعمل الإشعارات بعد ربط قاعدة البيانات', 'bad');
   const perm = await Notification.requestPermission();
   if (perm !== 'granted') return toast('لم يُسمح بالإشعارات. يرجى تفعيلها من إعدادات الهاتف ← التطبيقات ← تكامل ← الإشعارات', 'bad');
-  LS.set('adala_staff_push', 1); LS.set('adala_push_off', 0);
+  LS.set('adala_staff_push', 1); LS.set('tk_staff_school', SCHOOL_CODE); LS.set('adala_push_off', 0);
   try { await registerPush(true); } catch (e) { LS.set('adala_staff_push', 0); return toast('تعذّر تفعيل الإشعارات، يرجى التأكد من الإنترنت والمحاولة مرة أخرى', 'bad'); }
   toast('تم التفعيل، وستصلك تبليغات الإدارة حتى لو كان التطبيق مغلقاً', 'ok'); refresh();
 });
@@ -4194,7 +4194,18 @@ function markDead(dead, alive) {
   LS.set('adala_dead', after);
   if (typeof registerPush === 'function') registerPush(true).catch(() => { });
 }
-const setKids = l => LS.set(KIDS_KEY, l);
+// سجل موحّد لكل أبناء هذا الهاتف بكل المدارس (ولي أمر عنده ابن بمدرسة وابن بمدرسة ثانية)
+const ALL_KIDS = 'tk_kids_all';
+const allKids = () => LS.get(ALL_KIDS, []);
+const otherKids = () => allKids().filter(x => x.school && x.school !== SCHOOL_CODE);
+const setKids = l => {
+  LS.set(KIDS_KEY, l);
+  if (!SCHOOL_CODE) return;
+  const others = allKids().filter(x => x.school !== SCHOOL_CODE);
+  LS.set(ALL_KIDS, others.concat(l.map(k => ({ code: k.code, name: k.name, cls: k.cls || '', sec: k.sec || '', school: SCHOOL_CODE, sname: schoolName() }))));
+};
+// فتح ابن بمدرسة ثانية: ننتقل لمدرسته ونفتح صفحته
+A.goKid = (school, code) => { location.href = appBase() + '?s=' + encodeURIComponent(school) + '&code=' + code; };
 const seenKey = c => 'adala_seen_' + c;
 function fbButton() {
   const fb = S.school?.fb;
@@ -4219,13 +4230,17 @@ A.gate = async kind => {
 };
 VIEWS.parentGate = async () => {
   const k = kids();
+  setKids(k);
+  const ok = otherKids();
+  const otherHTML = ok.length ? `<div class="sec-t">أبناء في مدارس أخرى</div>` + ok.map(x => `<button class="kid" onclick="A.goKid('${esc(x.school)}','${esc(x.code)}')"><span class="av" style="background:var(--soft);color:var(--pri2)">${esc(firstName(x.name || '').slice(0, 1) || '؟')}</span><div class="t"><b>${esc(x.name || '')}</b><small>${esc(x.sname || '')}</small></div>${icon('chev', 'sm')}</button>`).join('') : '';
   shell({ title: 'بوابة أولياء الأمور', sub: schoolName(), body: `${apkButton()}${fbButton()}
     <div class="card${k.length ? ' pcode-c' : ''}"><h3>${icon('key')}${k.length ? 'إضافة طالب آخر' : 'الدخول بكود الطالب'}</h3>
       ${k.length ? '' : '<p class="muted small" style="margin-top:0">الكود رقم من 12 خانة، مطبوع على البطاقة التي سلّمتها المدرسة.</p>'}
       <input class="in code" id="pc" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="0000 0000 0000" oninput="A.fmtCodeIn(this)">
       <div class="btns" style="margin-top:${k.length ? 8 : 12}px"><button class="btn pri" id="pcB" onclick="A.openCode(val('pc'))">${icon('check', 'sm')}دخول</button><button class="btn gold" onclick="A.scanQR()">${icon('camera', 'sm')}مسح رمز QR</button></div>
+      ${k.length ? '<p class="hint" style="margin-bottom:0">يمكنك إضافة ابن من مدرسة أخرى مشتركة في المنصة بنفس الطريقة.</p>' : ''}
     </div>
-    ${k.length ? `<div class="sec-t">الطلاب المضافون</div><div id="kidsBox">${loadingHTML()}</div>` : ''}${devStrip()}` });
+    ${k.length ? `<div class="sec-t">الطلاب المضافون</div><div id="kidsBox">${loadingHTML()}</div>` : ''}${otherHTML}${devStrip()}` });
   $('#pc').addEventListener('keydown', e => { if (e.key === 'Enter') A.openCode(val('pc')); });
   if (!k.length) return;
   const docs = await Promise.all(k.map(x => DB.get('students', x.code).catch(() => undefined)));
@@ -4247,7 +4262,12 @@ A.openCode = async raw => {
   if (code.length !== 12) return toast('يجب أن يتكون الكود من 12 رقماً', 'bad');
   const s = await busy('#pcB', () => DB.get('students', code));
   if (s === undefined) return;
-  if (!s) return toast('الكود غير صحيح، يرجى التأكد من الأرقام', 'bad');
+  if (!s) {
+    // الكود مو بهاي المدرسة: نشوف بالدليل المركزي إذا لطالب بمدرسة ثانية مشتركة بالمنصة
+    let other = null; try { other = await centerGet('codes', code); } catch (e) { }
+    if (other && other.school && other.school !== SCHOOL_CODE) { toast('هذا الطالب في مدرسة أخرى، جارٍ الانتقال إليها…', 'ok'); return A.goKid(other.school, code); }
+    return toast('الكود غير صحيح، يرجى التأكد من الأرقام', 'bad');
+  }
   const k = kids().filter(x => x.code !== code); k.push({ code, name: s.name, cls: s.cls, sec: s.sec }); setKids(k);
   if (pushOn()) registerPush(false).catch(() => { });
   LS.set('adala_last_gate', 'parent');
@@ -4296,6 +4316,9 @@ A.scanQR = async () => {
           A.landGate('parent'); const inp = document.getElementById('lnCode'); if (inp) inp.value = code;
           return A.landCode();
         }
+        let sc2 = ''; try { sc2 = new URL(txt).searchParams.get('s') || ''; } catch (e) { }
+        if (SCHOOL_ALIAS[sc2]) sc2 = SCHOOL_ALIAS[sc2];
+        if (sc2 && sc2 !== SCHOOL_CODE) return A.goKid(sc2, code);
         return A.openCode(code);
       }
     }
@@ -5073,15 +5096,17 @@ async function registerPushNow(force = false) {
   const token = await m.getToken(await pushMessaging(m), { vapidKey: pushCentral() ? CENTER_VAPID : VAPID_KEY, serviceWorkerRegistration: reg });
   if (!token) throw new Error('no-token');
   const dead = new Set(LS.get('adala_dead', [])), k = kids().filter(x => !dead.has(x.code));
-  const codes = k.map(x => x.code).slice(0, 10);
-  const staffP = !!LS.get('adala_staff_push', 0), csP = staffP && !!LS.get('adala_cs_push', 0);
-  const scopes = [...new Set([...(staffP ? ['staff'] : []), ...(csP ? ['counsel'] : []), ...(k.length ? ['all'] : []), ...k.flatMap(x => x.cls ? ['c:' + x.cls, 's:' + x.cls + '|' + x.sec] : [])])].slice(0, 25);
+  setKids(kids());
+  // كل أبناء الهاتف بكل المدارس، وكل قيمة تبدأ برمز مدرستها، فيوصل لكل ابن إشعار مدرسته
+  const ent = [...k.map(x => ({ ...x, school: SCHOOL_CODE })), ...otherKids().filter(x => !dead.has(x.code))];
+  const codes = ent.map(x => x.school + '|' + x.code).slice(0, 10);
+  const staffP = !!LS.get('adala_staff_push', 0), csP = staffP && !!LS.get('adala_cs_push', 0), ss = LS.get('tk_staff_school', '') || SCHOOL_CODE;
+  const scopes = [...new Set([...(staffP ? [ss + '|staff'] : []), ...(csP ? [ss + '|counsel'] : []), ...ent.flatMap(x => [x.school + '|all', ...(x.cls ? [x.school + '|c:' + x.cls, x.school + '|s:' + x.cls + '|' + x.sec] : [])])])].slice(0, 30);
   const sig = JSON.stringify([token, codes, scopes]);
   if (!force && LS.get('adala_push_sig') === sig) return true;
   const id = await sha256hex(token);
   if (pushCentral()) {
-    const P = x => SCHOOL_CODE + '|' + x;
-    await centerSet('tokens', id, { token, school: SCHOOL_CODE, codes: codes.map(P), scopes: scopes.map(P), at: now() });
+    await centerSet('tokens', id, { token, school: SCHOOL_CODE, codes, scopes, at: now() });
     LS.set('tk_push_mode', 'central');
   } else await DB.set('tokens', id, { token, codes, scopes, at: now() });
   LS.set('adala_push_sig', sig); LS.set('adala_push_id', id);
@@ -5129,7 +5154,7 @@ A.pushToggle = async on => {
     let perm = Notification.permission;
     if (perm === 'default') perm = await Notification.requestPermission();
     if (perm !== 'granted') { set(false, 'مقفولة من إعدادات الهاتف'); return A.pushDenied(); }
-    if (S.me) LS.set('adala_staff_push', 1);
+    if (S.me) { LS.set('adala_staff_push', 1); LS.set('tk_staff_school', SCHOOL_CODE); }
     try { await registerPush(true); } catch (e) { set(false, 'غير مفعّلة'); return toast('تعذّر تفعيل الإشعارات، يرجى التأكد من الإنترنت والمحاولة مرة أخرى', 'bad'); }
     kids().forEach(k => DB.update('students', k.code, { 'parent.push': now() }).catch(() => { }));
     set(true, 'مفعّلة في التطبيق والهاتف'); toast('تم تفعيل الإشعارات', 'ok');
