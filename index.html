@@ -1520,11 +1520,34 @@ A.landSchool = async (kind) => {
 A.switchSchool = () => { location.href = appBase() + '?home=1'; };
 
 // ================= تهيئة مدرسة جديدة (منصة متعددة المدارس) =================
+// قواعد حماية قاعدة بيانات كل مدرسة (ينسخها المدير ويلصقها بمشروعه)
+const SCHOOL_RULES = "rules_version = '2';\n// قواعد حماية قاعدة بيانات المدرسة — منصة تكامل التربوية\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    function signedIn() { return request.auth != null; }\n    function me() { return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data; }\n    function staff() { return signedIn() && exists(/databases/$(database)/documents/staff/$(request.auth.uid)) && me().active == true; }\n    function manager() { return staff() && (me().role == 'admin' || me().role == 'supervisor'); }\n    function isAdmin() { return staff() && me().role == 'admin'; }\n\n    // إعدادات المدرسة: الاسم والشعار يظهرون للكل، والتعديل للإدارة\n    match /config/school {\n      allow get: if true;\n      allow create: if signedIn() && request.resource.data.adminUid == request.auth.uid;\n      allow update: if manager() && request.resource.data.adminUid == resource.data.adminUid;\n    }\n    // حسابات المدرسين والمشرفين\n    match /staff/{uid} {\n      allow get: if signedIn() && (request.auth.uid == uid || staff());\n      allow list: if staff();\n      allow create: if manager() || (signedIn() && uid == request.auth.uid && get(/databases/$(database)/documents/config/school).data.adminUid == request.auth.uid);\n      allow update: if manager() && (resource.data.role != 'admin' || isAdmin());\n      allow delete: if isAdmin() && resource.data.role != 'admin';\n    }\n    match /classes/{id} { allow read: if true; allow write: if manager(); }\n    // الجداول: يشوفها الكل، وترفعها الإدارة\n    match /timetables/{id} { allow read: if true; allow write: if manager(); }\n\n    // ملف الطالب: ينقرأ فقط بمعرفة الكود، ولا أحد يكدر يعرض قائمة الطلاب إلا الكادر\n    match /students/{code} {\n      allow get: if true;\n      allow list: if staff();\n      allow create, delete: if manager();\n      allow update: if staff() || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['parent']);\n    }\n    match /announcements/{id} {\n      allow read: if true;\n      allow create: if staff() && request.resource.data.by == request.auth.uid;\n      allow update, delete: if manager() || (staff() && resource.data.by == request.auth.uid);\n    }\n    match /summons/{id} { allow read, write: if manager(); }\n    match /summonsReq/{id} { allow read, create: if staff(); allow update, delete: if manager(); }\n    match /templates/{id} { allow read: if staff(); allow write: if manager(); }\n    match /alerts/{id} { allow read: if manager(); allow write: if staff(); }\n    match /pending/{id} { allow read, create: if staff(); allow update, delete: if manager(); }\n    match /log/{id} { allow create: if staff(); allow read, delete: if manager(); }\n    // موبايلات أولياء الأمور المسجّلة للإشعارات: تُكتب فقط، ولا أحد يقرأها إلا خدمة الإرسال\n    match /tokens/{id} {\n      allow create, update: if request.resource.data.keys().hasOnly(['token','codes','scopes','at'])\n        && request.resource.data.codes is list && request.resource.data.codes.size() <= 10\n        && request.resource.data.scopes is list && request.resource.data.scopes.size() <= 25;\n      allow read, delete: if false;\n    }\n    // روابط ومعلومات المشروع: للإدارة (admin) فقط قراءةً وكتابةً\n    match /private/{id} { allow read, write: if isAdmin(); }\n  }\n}\n";
+const NS_STEPS = [
+  ['إنشاء مشروع Firebase مجاني', `ادخل بحساب Gmail للمدرسة، واضغط المربع الكبير <b>Get started by setting up a Firebase project</b>. اكتب اسماً بالإنكليزي، وعلّم على <b>I accept the Firebase terms</b> ثم <b>Continue</b>. شاشة Gemini اتركها واضغط <b>Continue</b>، ثم أطفئ <b>Google Analytics</b> واضغط <b>Create project</b>. المشروع مجاني (خطة Spark) ولا يحتاج بطاقة دفع.`, 'https://console.firebase.google.com/'],
+  ['تفعيل قاعدة البيانات', `من القائمة الجانبية: <b>Databases &amp; Storage</b> (أو <b>Build</b>) ← <b>Firestore</b> ← <b>Create database</b>. اترك <b>Standard edition</b> ← Next، واختر الموقع <b>me-central1 (Doha)</b> ← Next، واترك <b>Start in production mode</b> ← Next، ثم <b>Create</b> (لا تضغط Upgrade).`, ''],
+  ['لصق قواعد الحماية', `انسخ القواعد بالزر أدناه. ثم داخل Firestore افتح تبويب <b>Rules</b>: ضغطة مطوّلة ← <b>تحديد الكل</b> ← احذفها بزر المسح، ثم ضغطة مطوّلة ← <b>لصق</b>، واضغط <b>Publish</b>.`, '', 'rules'],
+  ['تفعيل تسجيل الدخول', `من القائمة الجانبية: <b>Security</b> (أو <b>Build</b>) ← <b>Authentication</b> ← <b>Get started</b>. اختر <b>Email/Password</b>، فعّل الخيار الأول <b>Enable</b> فقط، واضغط <b>Save</b>. (حسابات الإدارة والمدرسين تعمل بهذا).`, ''],
+  ['نسخ إعدادات المشروع', `من <b>Project Overview</b> اضغط <b>+ Add app</b> ثم أيقونة الويب <b dir="ltr">&lt;/&gt;</b>. اكتب أي اسم، ولا تفعّل Hosting، واضغط <b>Register app</b>. سيظهر بلوك فيه <code dir="ltr">const firebaseConfig = {</code>: اضغط <b>أيقونة النسخ</b> أسفل البلوك، والصقه بالأسفل.`, '']
+];
+A.nsRules = async () => { try { await navigator.clipboard.writeText(SCHOOL_RULES); toast('تم نسخ قواعد الحماية', 'ok'); } catch (e) { const t = $('#nsRT'); if (t) { t.hidden = false; t.select(); } toast('انسخ القواعد من المربع', 'bad'); } };
 VIEWS.newschool = () => {
   shell({
     title: 'تهيئة مدرسة جديدة', sub: 'منصة تكامل التربوية', back: false, body: `
     <div class="card" style="margin-top:8px">
-      <p class="muted small" style="margin-top:0">لربط مدرستك بالمنصة: أنشئ قاعدة بيانات Firebase مجانية لمدرستك، وانسخ بطاقة إعداداتها (البلوك الذي يبدأ بـ <code>const firebaseConfig</code>) والصقها كاملة هنا.</p>
+      <h3 style="margin-top:0">${icon('info')}قبل التسجيل: جهّز قاعدة بيانات مدرستك</h3>
+      <p class="muted small" style="margin-top:0">كل مدرسة لها قاعدة بيانات خاصة ومجانية على Firebase، لا يطّلع عليها أحد غير مدرستها. التجهيز يأخذ حوالي 10 دقائق، ويتم مرة واحدة فقط.</p>
+      <div style="margin:4px 0 12px"><b style="font-size:14px">${icon('eye', 'sm')} شاهد الفيديو التوضيحي (3 دقائق)</b>
+        <video src="${appBase()}setup-guide.mp4" controls playsinline preload="metadata" style="width:100%;max-width:360px;display:block;margin:8px auto 0;border-radius:14px;background:#242b57;aspect-ratio:9/16"></video>
+        <div class="btns" style="justify-content:center;margin-top:8px"><button class="btn sm" onclick="navigator.clipboard?.writeText(appBase()+'setup-guide.mp4');toast('تم نسخ رابط الفيديو')">${icon('clipboard', 'sm')}نسخ رابط الفيديو</button></div></div>
+      ${NS_STEPS.map(([t, d, u, x], i) => `<div style="display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)">
+        <span class="num" style="flex:none;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--pri);color:#fff;font-weight:700">${i + 1}</span>
+        <div style="flex:1;min-width:0"><b>${t}</b><p class="small" style="margin:4px 0 0;line-height:1.8">${d}</p>
+        ${u ? `<a class="btn sm" style="margin-top:8px" href="${u}" target="_blank" rel="noopener">${icon('eye', 'sm')}فتح Firebase</a>` : ''}
+        ${x === 'rules' ? `<button class="btn sm gold" style="margin-top:8px" onclick="A.nsRules()">${icon('clipboard', 'sm')}نسخ قواعد الحماية</button><textarea id="nsRT" class="in" hidden readonly dir="ltr" rows="6" style="margin-top:8px;font-family:monospace;font-size:11px">${esc(SCHOOL_RULES)}</textarea>` : ''}</div></div>`).join('')}
+    </div>
+    <div class="card" style="margin-top:10px">
+      <h3 style="margin-top:0">${icon('check')}تسجيل المدرسة على المنصة</h3>
+      <p class="muted small" style="margin-top:0">بعد إكمال الخطوات أعلاه: اكتب اسم المدرسة، والصق بلوك الإعدادات (الخطوة 5) كاملاً هنا.</p>
       <label class="f"><span>اسم المدرسة</span><input class="in" id="nsname" placeholder="ثانوية الزهراء للبنات"></label>
       <label class="f"><span>إعدادات Firebase (الصق البلوك كاملاً)</span><textarea class="in" id="nscfg" rows="8" dir="ltr" style="font-family:monospace;font-size:12px" placeholder="const firebaseConfig = { apiKey: ... }"></textarea></label>
       <button class="btn pri block" id="nsBtn" onclick="A.nsGen()">${icon('check')}إنشاء مدرستي</button>
@@ -3600,6 +3623,7 @@ const DEV_LINKS = [
   ['خدمة الإشعارات (exec)', 'https://script.google.com/macros/s/AKfycby9uBsRjrRhqaOzyVH94vRtQGTRojloGSK2rg3Wu4D3P3I4ZnV1cdAAccaA0c_YAUE54w/exec'],
   ['PWABuilder (بناء APK)', 'https://www.pwabuilder.com/'],
   ['صفحة تسجيل مدرسة جديدة', IPHONE_URL + '?new=1'],
+  ['فيديو تهيئة قاعدة بيانات المدرسة', IPHONE_URL + 'setup-guide.mp4'],
   ['الشاشة المحايدة (للتجربة)', IPHONE_URL + '?home=1']
 ];
 A.devPanel = async () => {
