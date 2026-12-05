@@ -285,6 +285,11 @@ textarea.in{min-height:120px;resize:vertical;line-height:1.7}
 .soc a:active{transform:scale(.95)}
 .soc .fb{color:#1877f2}.soc .wa{color:#25d366}.soc .tg{color:#229ed9}.soc .ig{color:#d6249f}.soc .tt{color:var(--ink)}
 
+.w-acts{display:flex;justify-content:center;gap:8px;margin:12px auto 2px}
+.w-act{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:18px;border:1px solid var(--line);background:var(--card);color:var(--pri2);font:inherit;font-size:12px;font-weight:600;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.w-act .i{width:16px;height:16px}
+.w-act .ac{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:rgba(201,162,39,.16);color:var(--gold)}
+.w-act.m{color:var(--mut)}
 /* scanner */
 .scan{position:relative;border-radius:16px;overflow:hidden;background:#000;aspect-ratio:1/1}
 .scan video{width:100%;height:100%;object-fit:cover}
@@ -1280,11 +1285,11 @@ VIEWS.welcome = () => {
       <button class="gate" onclick="A.gate('admin')"><span class="g-ic">${icon('briefcase', 'lg')}</span><span><b>بوابة إدارة المدرسة</b><small>للإدارة والمشرفين فقط</small></span><span class="g-go">${icon('chev')}</span></button>
     </div>
     ${DEMO ? '<p class="demo-note">وضع تجريبي: البيانات بهذا الجهاز فقط لحين الربط</p>' : ''}
-    <div class="w-dev">${devStrip(true)}</div>
-    <div style="display:flex;justify-content:center;flex-wrap:wrap;gap:6px 18px;margin:12px auto 6px">
-      <button onclick="VIEWS.newschool()" style="background:none;border:0;color:var(--pri2);font-size:12.5px;font-weight:600;cursor:pointer">+ تسجيل مدرسة جديدة</button>
-      <button onclick="A.switchSchool()" style="background:none;border:0;color:var(--mut);font-size:12.5px;font-weight:600;cursor:pointer">تغيير المدرسة</button>
+    <div class="w-acts">
+      <button class="w-act" onclick="VIEWS.newschool()"><span class="ac">${icon('plus', 'sm')}</span>مدرسة جديدة</button>
+      <button class="w-act m" onclick="A.switchSchool()"><span class="ac">${icon('swap', 'sm')}</span>تغيير المدرسة</button>
     </div>
+    <div class="w-dev">${devStrip(true)}</div>
   </div>`;
 };
 A.gate = async kind => {
@@ -1421,21 +1426,35 @@ A.devCard = () => {
 
 // ================= الشاشة المحايدة (جهاز جديد بدون مدرسة) =================
 VIEWS.landing = () => {
-  shell({
-    title: 'منصة تكامل التربوية', sub: 'نحو تواصلٍ تربويٍّ فاعلٍ ومتكامل بين المدرسة والأسرة', back: false, body: `
-    <div style="text-align:center;margin:6px 0 12px"><div style="width:84px;height:84px;margin:0 auto;border-radius:20px;background:#242b57;display:flex;align-items:center;justify-content:center"><img src="${BRAND_LOGO}" alt="منصة تكامل التربوية" style="width:62px;height:auto;display:block"></div></div>
-    <div class="card">
-      <h3 style="margin-top:0">${icon('family')}أولياء الأمور</h3>
+  NAV.length = 0; S.landing = true;
+  app().innerHTML = `<div class="welcome"><div class="w-flag" role="img" aria-label="منصة تكامل التربوية">
+    <img class="brand-mark" src="${BRAND_LOGO}" alt="شعار منصة تكامل التربوية" style="margin-top:8px">
+    <h2 class="brand-name">منصة تكامل التربوية</h2>
+    <p class="brand-sub">نحو تواصلٍ تربويٍّ فاعلٍ ومتكامل بين المدرسة والأسرة</p></div>
+    <h1 class="w-name" style="margin-top:14px">اختر بوابتك</h1>
+    <div class="gates">
+      <button class="gate main" onclick="A.landGate('parent')"><span class="g-ic">${icon('family', 'lg')}</span><span><b>بوابة أولياء الأمور</b><small>ادخل بكود الطالب أو امسح رمز QR</small></span><span class="g-go">${icon('chev')}</span></button>
+      <button class="gate" onclick="A.landGate('teacher')"><span class="g-ic">${icon('board', 'lg')}</span><span><b>بوابة الكادر التدريسي</b><small>الدرجات والغياب والتبليغات</small></span><span class="g-go">${icon('chev')}</span></button>
+      <button class="gate" onclick="A.landGate('admin')"><span class="g-ic">${icon('briefcase', 'lg')}</span><span><b>بوابة إدارة المدرسة</b><small>للإدارة والمشرفين فقط</small></span><span class="g-go">${icon('chev')}</span></button>
+    </div>
+    <div class="w-acts">
+      <button class="w-act" onclick="VIEWS.newschool()"><span class="ac">${icon('plus', 'sm')}</span>تسجيل مدرسة جديدة</button>
+    </div>
+    <div class="w-dev">${devStrip(true)}</div>
+  </div>`;
+};
+A.landGate = kind => {
+  if (kind === 'parent') {
+    openModal('بوابة أولياء الأمور', `
       <label class="f"><span>كود الطالب (12 رقماً — مطبوع على بطاقة الطالب)</span><input class="in" id="lnCode" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="1234 5678 9012" onkeydown="if(event.key==='Enter')A.landCode()"></label>
-      <button class="btn pri block" id="lnCodeB" onclick="A.landCode()">${icon('key', 'sm')}دخول</button>
-    </div>
-    <div class="card" style="margin-top:10px">
-      <h3 style="margin-top:0">${icon('board')}الكادر التدريسي والإدارة</h3>
-      <label class="f"><span>رمز المدرسة (5 أرقام — تحصل عليه من إدارة مدرستك)</span><input class="in" id="lnSch" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="12345" onkeydown="if(event.key==='Enter')A.landSchool()"></label>
-      <button class="btn block" id="lnSchB" onclick="A.landSchool()">${icon('check', 'sm')}متابعة</button>
-    </div>
-    <button onclick="VIEWS.newschool()" style="display:block;margin:14px auto 6px;background:none;border:0;color:var(--pri2);font-size:13px;font-weight:600;cursor:pointer">+ تسجيل مدرسة جديدة على المنصة</button>`
-  });
+      <div class="btns"><button class="btn pri" id="lnCodeB" onclick="A.landCode()">${icon('key', 'sm')}دخول</button><button class="btn gold" onclick="A.scanQR()">${icon('camera', 'sm')}مسح رمز QR</button></div>`);
+    return;
+  }
+  const t = kind === 'admin' ? 'بوابة إدارة المدرسة' : 'بوابة الكادر التدريسي';
+  openModal(t, `
+    <label class="f"><span>رمز المدرسة (5 أرقام — تحصل عليه من إدارة مدرستك)</span><input class="in" id="lnSch" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="12345" onkeydown="if(event.key==='Enter')A.landSchool('${kind}')"></label>
+    <button class="btn pri block" id="lnSchB" onclick="A.landSchool('${kind}')">${icon('check', 'sm')}متابعة</button>
+    <p class="muted small" style="margin-bottom:0">بعدها تدخل باسم المستخدم وكلمة السر التي تعطيك إياها الإدارة.</p>`);
 };
 A.landCode = async () => {
   const code = toEn(val('lnCode') || '').replace(/\D/g, '');
@@ -1445,15 +1464,16 @@ A.landCode = async () => {
   try { const r = await centerGet('codes', code); if (r && r.school) school = r.school; } catch (e) {}
   location.href = appBase() + '?s=' + encodeURIComponent(school) + '&code=' + code;
 };
-A.landSchool = async () => {
+A.landSchool = async (kind) => {
+  const g = (kind === 'teacher' || kind === 'admin') ? '&g=' + kind : '';
   const code = toEn(val('lnSch') || '').replace(/\D/g, '');
   if (code.length < 4) return toast('اكتب رمز المدرسة', 'bad');
-  if (SCHOOL_ALIAS[code]) { location.href = appBase() + '?s=' + SCHOOL_ALIAS[code]; return; }
+  if (SCHOOL_ALIAS[code]) { location.href = appBase() + '?s=' + SCHOOL_ALIAS[code] + g; return; }
   const b = document.getElementById('lnSchB'); if (b) b.disabled = true;
   const r = await centerGet('schools', code);
   if (!r || !r.cfg) { if (b) b.disabled = false; return toast('رمز المدرسة غير صحيح، تأكد منه مع إدارة مدرستك', 'bad'); }
   try { localStorage.setItem('tk_cfg_' + code, JSON.stringify(r.cfg)); } catch (e) {}
-  location.href = appBase() + '?s=' + code;
+  location.href = appBase() + '?s=' + code + g;
 };
 A.switchSchool = () => { location.href = appBase() + '?home=1'; };
 
@@ -1530,6 +1550,8 @@ async function boot() {
   const qs = new URLSearchParams(location.search);
   const c = toEn(qs.get('code') || '').replace(/\D/g, '');
   if (c) { history.replaceState({ d: 0 }, '', location.pathname); VIEWS.welcome(); return A.openCode(c); }
+  const gq = qs.get('g');
+  if (gq === 'teacher' || gq === 'admin') { history.replaceState({ d: 0 }, '', location.pathname); VIEWS.welcome(); return A.gate(gq); }
   const savedKids = LS.get(KIDS_KEY, []);
   VIEWS.welcome();
   if (savedKids.length && LS.get('adala_last_gate') === 'parent') A.gate('parent');
@@ -4065,7 +4087,16 @@ A.scanQR = async () => {
     if (txt) {
       let code = ''; try { code = new URL(txt).searchParams.get('code') || ''; } catch (e) { code = txt; }
       code = toEn(code).replace(/\D/g, '');
-      if (code.length === 12) { A.closeModal(); return A.openCode(code); }
+      if (code.length === 12) {
+        A.closeModal();
+        if (S.landing) {
+          let sc = ''; try { sc = new URL(txt).searchParams.get('s') || ''; } catch (e) { }
+          if (sc) { location.href = appBase() + '?s=' + encodeURIComponent(sc) + '&code=' + code; return; }
+          A.landGate('parent'); const inp = document.getElementById('lnCode'); if (inp) inp.value = code;
+          return A.landCode();
+        }
+        return A.openCode(code);
+      }
     }
     setTimeout(tick, 220);
   };
