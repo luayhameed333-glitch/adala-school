@@ -555,31 +555,42 @@ const b64urlEnc = s => { try { return btoa(s).replace(/\+/g, '-').replace(/\//g,
 const b64urlDec = s => { try { return atob(s.replace(/-/g, '+').replace(/_/g, '/')); } catch (e) { return ''; } };
 const schoolCfgCache = code => { try { const v = localStorage.getItem('tk_cfg_' + code); return v ? JSON.parse(v) : null; } catch (e) { return null; } };
 const saveSchoolCfg = (code, cfg) => { try { localStorage.setItem('tk_cfg_' + code, JSON.stringify(cfg)); localStorage.setItem('tk_school', code); } catch (e) {} };
+// رموز رقمية للمدارس المدمجة بالكود (العدالة رمزها 10001 للكادر)
+const SCHOOL_ALIAS = { '10001': 'adala' };
+const hasAppTraces = () => { try { for (let i = 0; i < localStorage.length; i++) { if ((localStorage.key(i) || '').startsWith('adala_')) return true; } } catch (e) {} return false; };
 const _school = (() => {
-  let code = '', cfg = null, pending = '';
+  let code = '', cfg = null, pending = '', neutral = false;
   try {
     const q = new URLSearchParams(location.search);
     const j = q.get('j');
     if (j) { try { const o = JSON.parse(b64urlDec(j)); if (o && o.code && o.cfg && o.cfg.apiKey) { code = String(o.code).trim(); cfg = o.cfg; saveSchoolCfg(code, cfg); } } catch (e) {} }
     if (!cfg) {
-      const s = (q.get('s') || '').trim();
+      let s = (q.get('s') || '').trim(); if (SCHOOL_ALIAS[s]) s = SCHOOL_ALIAS[s];
       if (s) {
-        if (SCHOOLS[s]) { code = s; cfg = SCHOOLS[s]; }
-        else { const c = schoolCfgCache(s); if (c) { code = s; cfg = c; } else { pending = s; } }
-      } else {
+        code = s;
+        if (SCHOOLS[s]) cfg = SCHOOLS[s];
+        else { const c = schoolCfgCache(s); if (c) cfg = c; else pending = s; }
+      } else if (q.get('home') === '1') { neutral = true; }
+      else {
         let saved = ''; try { saved = localStorage.getItem('tk_school') || ''; } catch (e) {}
-        code = saved || DEFAULT_SCHOOL;
-        cfg = SCHOOLS[code] || schoolCfgCache(code) || null;
+        if (saved) { code = saved; cfg = SCHOOLS[saved] || schoolCfgCache(saved) || null; if (!cfg) pending = saved; }
+        else if (q.get('code') || hasAppTraces()) { code = DEFAULT_SCHOOL; cfg = SCHOOLS[DEFAULT_SCHOOL] || null; }
+        else neutral = true;
       }
     }
   } catch (e) {}
-  if (!cfg && !pending) { code = DEFAULT_SCHOOL; cfg = SCHOOLS[DEFAULT_SCHOOL] || null; }
+  if (!cfg && !pending && !neutral) { code = DEFAULT_SCHOOL; cfg = SCHOOLS[DEFAULT_SCHOOL] || null; }
   if (cfg) { try { localStorage.setItem('tk_school', code); } catch (e) {} }
-  return { code, cfg, pending };
+  return { code, cfg, pending, neutral };
 })();
 const SCHOOL_CODE = _school.code;
 let FIREBASE_CONFIG = _school.cfg;
 const PENDING_SCHOOL = _school.pending;
+const NEUTRAL_START = _school.neutral;
+const IS_ADALA = SCHOOL_CODE === DEFAULT_SCHOOL;
+const KIDS_KEY = IS_ADALA ? 'adala_kids' : 'adala_kids_' + SCHOOL_CODE;
+const publicSchoolCode = () => IS_ADALA ? '10001' : SCHOOL_CODE;
+const studentLink = c => appBase() + (IS_ADALA ? '?code=' : '?s=' + SCHOOL_CODE + '&code=') + c;
 // إعدادات المشروع المركزي (الدليل + الإشعارات) — ثابت لكل المدارس
 const CENTER_CONFIG = {
   apiKey: "AIzaSyD6BdKnPY5KjdDdOtFPv6OrB6gerhSQa7c",
@@ -808,8 +819,21 @@ async function centerSet(coll, id, data) {
   await FB.fs.setDoc(FB.fs.doc(c.db, coll, id), data, { merge: true });
 }
 async function genSchoolCode() {
-  for (let i = 0; i < 40; i++) { const n = String(Math.floor(10000 + Math.random() * 90000)); if (!(await centerGet('schools', n))) return n; }
+  for (let i = 0; i < 40; i++) { const n = String(Math.floor(10000 + Math.random() * 90000)); if (!SCHOOL_ALIAS[n] && !(await centerGet('schools', n))) return n; }
   return String(Date.now()).slice(-5);
+}
+function regCodes(codes) {
+  if (IS_ADALA || !codes || !codes.length) return;
+  (async () => {
+    try {
+      const c = await centerInit();
+      for (let i = 0; i < codes.length; i += 400) {
+        const b = FB.fs.writeBatch(c.db);
+        codes.slice(i, i + 400).forEach(x => b.set(FB.fs.doc(c.db, 'codes', String(x)), { school: SCHOOL_CODE, at: Date.now() }));
+        await b.commit();
+      }
+    } catch (e) {}
+  })();
 }
 async function genStudentCode() {
   for (let i = 0; i < 40; i++) { const n = String(Math.floor(10000000 + Math.random() * 90000000)); if (!(await centerGet('codes', n))) return n; }
@@ -1257,7 +1281,10 @@ VIEWS.welcome = () => {
     </div>
     ${DEMO ? '<p class="demo-note">وضع تجريبي: البيانات بهذا الجهاز فقط لحين الربط</p>' : ''}
     <div class="w-dev">${devStrip(true)}</div>
-    <button onclick="VIEWS.newschool()" style="display:block;margin:12px auto 6px;background:none;border:0;color:var(--pri2);font-size:12.5px;font-weight:600;cursor:pointer">+ تسجيل مدرسة جديدة على المنصة</button>
+    <div style="display:flex;justify-content:center;flex-wrap:wrap;gap:6px 18px;margin:12px auto 6px">
+      <button onclick="VIEWS.newschool()" style="background:none;border:0;color:var(--pri2);font-size:12.5px;font-weight:600;cursor:pointer">+ تسجيل مدرسة جديدة</button>
+      <button onclick="A.switchSchool()" style="background:none;border:0;color:var(--mut);font-size:12.5px;font-weight:600;cursor:pointer">تغيير المدرسة</button>
+    </div>
   </div>`;
 };
 A.gate = async kind => {
@@ -1392,6 +1419,44 @@ A.devCard = () => {
     </div><p class="muted small" style="text-align:center;margin:0" dir="ltr">@${u}</p>`);
 };
 
+// ================= الشاشة المحايدة (جهاز جديد بدون مدرسة) =================
+VIEWS.landing = () => {
+  shell({
+    title: 'منصة تكامل التربوية', sub: 'نحو تواصلٍ تربويٍّ فاعلٍ ومتكامل بين المدرسة والأسرة', back: false, body: `
+    <div style="text-align:center;margin:6px 0 12px"><div style="width:84px;height:84px;margin:0 auto;border-radius:20px;background:#242b57;display:flex;align-items:center;justify-content:center"><img src="${BRAND_LOGO}" alt="منصة تكامل التربوية" style="width:62px;height:auto;display:block"></div></div>
+    <div class="card">
+      <h3 style="margin-top:0">${icon('family')}أولياء الأمور</h3>
+      <label class="f"><span>كود الطالب (12 رقماً — مطبوع على بطاقة الطالب)</span><input class="in" id="lnCode" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="1234 5678 9012" onkeydown="if(event.key==='Enter')A.landCode()"></label>
+      <button class="btn pri block" id="lnCodeB" onclick="A.landCode()">${icon('key', 'sm')}دخول</button>
+    </div>
+    <div class="card" style="margin-top:10px">
+      <h3 style="margin-top:0">${icon('board')}الكادر التدريسي والإدارة</h3>
+      <label class="f"><span>رمز المدرسة (5 أرقام — تحصل عليه من إدارة مدرستك)</span><input class="in" id="lnSch" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="12345" onkeydown="if(event.key==='Enter')A.landSchool()"></label>
+      <button class="btn block" id="lnSchB" onclick="A.landSchool()">${icon('check', 'sm')}متابعة</button>
+    </div>
+    <button onclick="VIEWS.newschool()" style="display:block;margin:14px auto 6px;background:none;border:0;color:var(--pri2);font-size:13px;font-weight:600;cursor:pointer">+ تسجيل مدرسة جديدة على المنصة</button>`
+  });
+};
+A.landCode = async () => {
+  const code = toEn(val('lnCode') || '').replace(/\D/g, '');
+  if (code.length !== 12) return toast('يجب أن يتكون الكود من 12 رقماً', 'bad');
+  const b = document.getElementById('lnCodeB'); if (b) b.disabled = true;
+  let school = DEFAULT_SCHOOL;
+  try { const r = await centerGet('codes', code); if (r && r.school) school = r.school; } catch (e) {}
+  location.href = appBase() + '?s=' + encodeURIComponent(school) + '&code=' + code;
+};
+A.landSchool = async () => {
+  const code = toEn(val('lnSch') || '').replace(/\D/g, '');
+  if (code.length < 4) return toast('اكتب رمز المدرسة', 'bad');
+  if (SCHOOL_ALIAS[code]) { location.href = appBase() + '?s=' + SCHOOL_ALIAS[code]; return; }
+  const b = document.getElementById('lnSchB'); if (b) b.disabled = true;
+  const r = await centerGet('schools', code);
+  if (!r || !r.cfg) { if (b) b.disabled = false; return toast('رمز المدرسة غير صحيح، تأكد منه مع إدارة مدرستك', 'bad'); }
+  try { localStorage.setItem('tk_cfg_' + code, JSON.stringify(r.cfg)); } catch (e) {}
+  location.href = appBase() + '?s=' + code;
+};
+A.switchSchool = () => { location.href = appBase() + '?home=1'; };
+
 // ================= تهيئة مدرسة جديدة (منصة متعددة المدارس) =================
 VIEWS.newschool = () => {
   shell({
@@ -1417,7 +1482,7 @@ A.nsGen = async () => {
   try {
     const code = await genSchoolCode();
     await centerSet('schools', code, { cfg, name, at: Date.now() });
-    saveSchoolCfg(code, cfg);
+    try { localStorage.setItem('tk_cfg_' + code, JSON.stringify(cfg)); } catch (e) {}
     A._nsLink = appBase() + '?s=' + code; A._nsCode = code;
     const out = document.getElementById('nsOut');
     out.innerHTML = `<div class="card" style="margin-top:12px">
@@ -1448,8 +1513,10 @@ async function boot() {
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
   app().innerHTML = loadingHTML('جارِ تشغيل التطبيق…');
   if (new URLSearchParams(location.search).get('new') === '1') return VIEWS.newschool();
+  if (NEUTRAL_START) return VIEWS.landing();
   if (!FIREBASE_CONFIG && PENDING_SCHOOL) {
     try { const rec = await centerGet('schools', PENDING_SCHOOL); if (rec && rec.cfg && rec.cfg.apiKey) { FIREBASE_CONFIG = rec.cfg; saveSchoolCfg(PENDING_SCHOOL, rec.cfg); } } catch (e) {}
+    if (!FIREBASE_CONFIG) { VIEWS.landing(); return toast('تعذّر العثور على المدرسة. تأكد من الرمز والاتصال بالإنترنت', 'bad'); }
   }
   if (!FIREBASE_CONFIG) { FIREBASE_CONFIG = SCHOOLS[DEFAULT_SCHOOL] || null; try { localStorage.setItem('tk_school', DEFAULT_SCHOOL); } catch (e) {} }
   if (!DEMO) {
@@ -1463,7 +1530,7 @@ async function boot() {
   const qs = new URLSearchParams(location.search);
   const c = toEn(qs.get('code') || '').replace(/\D/g, '');
   if (c) { history.replaceState({ d: 0 }, '', location.pathname); VIEWS.welcome(); return A.openCode(c); }
-  const savedKids = LS.get('adala_kids', []);
+  const savedKids = LS.get(KIDS_KEY, []);
   VIEWS.welcome();
   if (savedKids.length && LS.get('adala_last_gate') === 'parent') A.gate('parent');
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
@@ -2061,7 +2128,7 @@ async function cardCanvas(s) {
     drawQR(x, text, cx - qs / 2, qy, qs);
     x.fillStyle = '#555'; x.font = F(500, 30); x.fillText(sub, cx, qy + qs + 38);
   };
-  const link = appBase() + '?code=' + s.code;
+  const link = studentLink(s.code);
   if (apk) { slot(W * 0.74, '①', 'حمّل التطبيق', 'للأندرويد', apk); slot(W * 0.26, '②', 'كود الطالب', 'يفتح صفحة الطالب مباشرة', link); x.fillStyle = '#888'; x.font = F(800, 60); x.fillText('←', W / 2, qy + qs / 2); }
   else slot(W / 2, '', 'كود الطالب', 'يفتح صفحة الطالب مباشرة', link);
   // التعليمات
@@ -2229,7 +2296,7 @@ async function printCards(students, single = false) {
       <div><div class="stn">${esc(s.name)}</div><div class="stc">${esc(clsName(s.cls))} / ${esc(s.sec)}</div></div>
       <div class="cd">${fmtCode(s.code)}</div>
       <div class="qrs">${dl ? `<div class="q"><div class="lb"><span class="n">١</span>حمّل التطبيق</div><div class="qr">${dl}</div><div class="sub">للأندرويد</div></div><div class="ar">←</div>` : ''}
-        <div class="q"><div class="lb">${dl ? '<span class="n">٢</span>' : ''}كود الطالب</div><div class="qr">${window.qrcode ? qrSVG(appBase() + '?code=' + s.code) : ''}</div><div class="sub">يفتح صفحة الطالب مباشرة</div></div></div>
+        <div class="q"><div class="lb">${dl ? '<span class="n">٢</span>' : ''}كود الطالب</div><div class="qr">${window.qrcode ? qrSVG(studentLink(s.code)) : ''}</div><div class="sub">يفتح صفحة الطالب مباشرة</div></div></div>
       <div class="how">${dl ? '<b>١.</b> صوّر الرمز ① بكاميرا الهاتف، ثم نزّل التطبيق وثبّته.<br><b>٢.</b> افتح التطبيق ← أولياء الأمور، وصوّر الرمز ② أو اكتب الرقم، ثم اضغط «تفعيل الإشعارات».<br>' : '<b>١.</b> افتح التطبيق ← أولياء الأمور، وصوّر الرمز أو اكتب الرقم، ثم اضغط «تفعيل الإشعارات».<br>'}<b>آيفون:</b> صوّر الرمز ② ثم زر المشاركة ← «إضافة إلى الشاشة الرئيسية».</div></div>`;
   let pr = $('#print'); if (!pr) { pr = document.createElement('div'); pr.id = 'print'; document.body.appendChild(pr); }
   pr.className = single ? 'single' : '';
@@ -2580,7 +2647,7 @@ A.saveNewStudent = () => busy('#stb', async () => {
   if (list.some(s => normAr(s.name) === normAr(name))) return toast('هذا الاسم موجود في الشعبة', 'bad');
   const code = await uniqueCode();
   await DB.set('students', code, newStudent(name, p.cls, p.sec, toEn(val('stp'))));
-  dropCache(); await log('إضافة طالب', name); A.closeModal(); toast('تمت إضافة الطالب وتوليد كوده', 'ok'); refresh();
+  regCodes([code]); dropCache(); await log('إضافة طالب', name); A.closeModal(); toast('تمت إضافة الطالب وتوليد كوده', 'ok'); refresh();
 });
 A.pasteStudents = () => {
   const p = S.pick;
@@ -2598,7 +2665,7 @@ A.savePasteStudents = () => busy('#psb', async () => {
   }
   if (!names.length) return toast('لا توجد أسماء جديدة', 'bad');
   const taken = new Set(); const ops = names.map(n => { let c; do c = genCode(); while (taken.has(c)); taken.add(c); return { op: 'set', c: 'students', id: c, data: newStudent(n, p.cls, p.sec) }; });
-  await DB.batch(ops); dropCache(); await log('إضافة قائمة طلاب', `${clsName(p.cls)} ${p.sec} - ${names.length}`);
+  await DB.batch(ops); regCodes(ops.map(o => o.id)); dropCache(); await log('إضافة قائمة طلاب', `${clsName(p.cls)} ${p.sec} - ${names.length}`);
   A.closeModal(); toast(`تمت إضافة ${names.length} طالب وتوليد كوداتهم`, 'ok'); refresh();
 });
 A.studentCard = async code => {
@@ -2703,7 +2770,7 @@ A.changeCode = code => busy(null, async () => {
   sm.forEach(x => ops.push({ op: 'update', c: 'summons', id: x._id, data: { code: nc } }));
   const al = await DB.get('alerts', code).catch(() => null);
   if (al) ops.push({ op: 'set', c: 'alerts', id: nc, data: { ...al, code: nc } }, { op: 'del', c: 'alerts', id: code });
-  await DB.batch(ops); dropCache(); await log('تغيير كود طالب', s.name);
+  await DB.batch(ops); regCodes([nc]); dropCache(); await log('تغيير كود طالب', s.name);
   toast('تم تغيير الكود', 'ok'); A.studentCard(nc); refresh();
 });
 A.delStudent = code => busy(null, async () => {
@@ -3301,7 +3368,10 @@ A.logDelOne = id => busy(null, async () => {
 // ---------- إعدادات المدرسة ----------
 async function schoolSettings(m) {
   const s = S.school;
-  m.innerHTML = `<div class="card"><h3>${icon('school')}بيانات المدرسة</h3>
+  m.innerHTML = `<div class="card" style="text-align:center"><h3 style="justify-content:center">${icon('key')}رمز مدرستك للكادر</h3>
+    <div style="font-size:30px;font-weight:800;letter-spacing:4px;color:var(--pri);background:var(--soft);padding:10px;border-radius:12px;margin:6px 0">${esc(publicSchoolCode())}</div>
+    <p class="muted small" style="margin:0">أعطِ هذا الرمز للمدرسين والإداريين: يكتبونه أول مرة على جهاز جديد، ثم يدخلون باسم المستخدم وكلمة السر.</p></div>
+  <div class="card"><h3>${icon('school')}بيانات المدرسة</h3>
     <div class="row nw" style="margin-bottom:12px"><div class="w-logo" style="width:84px;height:84px;margin:0">${logoHTML()}</div><div class="btns grow">
       <button class="btn" onclick="A.logoEditor(logoSrc())">${icon('edit', 'sm')}تكبير وقص الشعار</button>
       <label class="btn">${icon('upload', 'sm')}استبدال بصورة<input type="file" accept="image/*" hidden onchange="A.logoFromFile(this.files[0])"></label>
@@ -3885,7 +3955,7 @@ async function myExamsHTML() {
 }
 
 // ================= بوابة أولياء الأمور =================
-const kids = () => LS.get('adala_kids', []);
+const kids = () => LS.get(KIDS_KEY, []);
 // إذا انتقل الطالب لصف أو شعبة ثانية: نحدّث صفه بالهاتف حتى تجيه تبليغات صفه الجديد بس
 function syncKid(code, s) {
   const k = kids(), x = k.find(v => v.code === code); if (!x || (x.cls === s.cls && x.sec === s.sec && x.name === s.name)) return;
@@ -3901,7 +3971,7 @@ function markDead(dead, alive) {
   LS.set('adala_dead', after);
   if (typeof registerPush === 'function') registerPush(true).catch(() => { });
 }
-const setKids = l => LS.set('adala_kids', l);
+const setKids = l => LS.set(KIDS_KEY, l);
 const seenKey = c => 'adala_seen_' + c;
 function fbButton() {
   const fb = S.school?.fb;
