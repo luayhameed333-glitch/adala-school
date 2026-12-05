@@ -103,7 +103,7 @@ a{color:var(--pri2)}
 
 /* tiles */
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.tiles.editing .tile{touch-action:none;user-select:none;-webkit-user-select:none;border-style:dashed;border-color:var(--pri2);cursor:grab;animation:jig .35s ease-in-out infinite alternate}
+.tiles.editing .tile{touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-style:dashed;border-color:var(--pri2);cursor:grab;animation:jig .35s ease-in-out infinite alternate}
 .tiles.editing .tile:nth-child(2n){animation-delay:-.17s}
 .tiles.editing .tile.drag{animation:none;z-index:5;cursor:grabbing;box-shadow:0 14px 30px rgba(0,0,0,.25);opacity:.95;position:relative}
 @keyframes jig{from{rotate:-1.2deg}to{rotate:1.2deg}}
@@ -827,8 +827,29 @@ async function genSchoolCode() {
   for (let i = 0; i < 40; i++) { const n = String(Math.floor(10000 + Math.random() * 90000)); if (!SCHOOL_ALIAS[n] && !(await centerGet('schools', n))) return n; }
   return String(Date.now()).slice(-5);
 }
+// كود الطالب لازم يكون غير مستخدم بأي مدرسة: نتأكد من الدليل المركزي
+async function codeTakenCentral(c) { try { return !!(await centerGet('codes', String(c))); } catch (e) { return false; } }
+// مزامنة أكواد المدرسة الحالية مع الدليل المركزي مرة وحدة (تشتغل عند دخول الإدارة)
+async function syncCodesOnce() {
+  const k = 'tk_codes_synced_' + SCHOOL_CODE;
+  if (LS.get(k)) return;
+  try {
+    const all = await DB.list('students');
+    const ids = all.map(x => x._id).filter(Boolean);
+    if (ids.length) await regCodesNow(ids);
+    LS.set(k, Date.now());
+  } catch (e) {}
+}
+async function regCodesNow(codes) {
+  const c = await centerInit();
+  for (let i = 0; i < codes.length; i += 400) {
+    const b = FB.fs.writeBatch(c.db);
+    codes.slice(i, i + 400).forEach(x => b.set(FB.fs.doc(c.db, 'codes', String(x)), { school: SCHOOL_CODE, at: Date.now() }));
+    await b.commit();
+  }
+}
 function regCodes(codes) {
-  if (IS_ADALA || !codes || !codes.length) return;
+  if (!codes || !codes.length) return;
   (async () => {
     try {
       const c = await centerInit();
@@ -2076,7 +2097,7 @@ A.sendReq = () => busy('#rqBtn', async () => {
 const QR_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
 // الروابط الأصلية بدون مواقع تقصير: الأندرويد من Google Drive، والآيفون موقع المنصة نفسه
 const APK_URL = 'https://luayhameed333-glitch.github.io/adala-school/%D8%AA%D9%83%D8%A7%D9%85%D9%84.apk';
-const apkUrl = () => { const u = String(S.school?.apkUrl ?? APK_URL).trim(); return /tinyurl\.com/i.test(u) ? APK_URL : u; };
+const apkUrl = () => { if (!IS_ADALA) return APK_URL; const u = String(S.school?.apkUrl ?? APK_URL).trim(); return /tinyurl\.com/i.test(u) ? APK_URL : u; };
 const IPHONE_URL = 'https://luayhameed333-glitch.github.io/adala-school/';
 const appBase = () => location.origin + location.pathname.replace(/index\.html$/, '');
 A.shareApp = () => openModal('مشاركة التطبيق', `<p class="muted small" style="margin-top:0">شارك التطبيق مع أولياء أمور ومدرّسين آخرين:</p>
@@ -2178,7 +2199,7 @@ async function shareCard(s) {
 async function staffCanvas(u, pw) {
   await loadScript(QR_LIB);
   try { await Promise.all(['800 40px Tajawal', '500 30px Tajawal', '700 40px Amiri'].map(f => document.fonts.load(f))); } catch (e) { }
-  const W = 1200, H = 1470, P = 60, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const W = 1200, H = 1590, P = 60, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const x = cv.getContext('2d'); const F = (w, sz, fam = 'Tajawal') => `${w} ${sz}px ${fam}, system-ui, sans-serif`;
   const rr = (X, Y, w, h, r) => { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); };
   x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
@@ -2196,28 +2217,29 @@ async function staffCanvas(u, pw) {
     x.direction = 'rtl'; x.textAlign = 'right'; x.fillStyle = '#555'; x.font = F(500, 34); x.fillText(label, W - P - 30, y + 55);
     x.direction = 'ltr'; x.textAlign = 'left'; x.fillStyle = '#000'; x.font = F(800, val ? 58 : 32); x.fillText(val || '—', P + 30, y + 57);
   };
-  field(P + 400, 'اسم المستخدم', u.username);
-  field(P + 530, 'كلمة السر', pw || '');
-  if (!pw) { x.direction = 'rtl'; x.textAlign = 'right'; x.fillStyle = '#777'; x.font = F(500, 28); x.fillText('كلمة السر تُسلَّم من الإدارة', W - P - 260, P + 587); }
+  field(P + 400, 'رمز المدرسة', publicSchoolCode());
+  field(P + 530, 'اسم المستخدم', u.username);
+  field(P + 660, 'كلمة السر', pw || '');
+  if (!pw) { x.direction = 'rtl'; x.textAlign = 'right'; x.fillStyle = '#777'; x.font = F(500, 28); x.fillText('كلمة السر تُسلَّم من الإدارة', W - P - 260, P + 717); }
   // رمز تحميل التطبيق
-  const link = apkUrl() || appBase(), qs = 330, qy = P + 720;
+  const link = apkUrl() || appBase(), qs = 330, qy = P + 890;
   x.direction = 'rtl'; x.textAlign = 'center'; x.fillStyle = '#000'; x.font = F(800, 40); x.fillText(apkUrl() ? 'حمّل التطبيق (أندرويد)' : 'افتح المنصة', W / 2, qy - 40);
   drawQR(x, link, W / 2 - qs / 2, qy, qs);
   let y = qy + qs + 70; x.fillStyle = '#ddd'; x.fillRect(P, y - 30, W - 2 * P, 3);
   x.direction = 'rtl'; x.textAlign = 'right'; x.fillStyle = '#222'; x.font = F(500, 33);
   const gate = u.role === 'teacher' || u.role === 'counselor' ? '«بوابة الكادر التدريسي»' : '«بوابة إدارة المدرسة»';
-  const steps = [`١. افتح التطبيق واختر ${gate}.`, '٢. اكتب اسم المستخدم وكلمة السر كما هما، ثم اضغط «دخول».', '٣. للآيفون: افتح الرابط التالي، ثم زر المشاركة ← «إضافة إلى الشاشة الرئيسية».'];
+  const steps = [`١. افتح التطبيق واختر ${gate}، واكتب رمز المدرسة إذا طُلب منك.`, '٢. اكتب اسم المستخدم وكلمة السر كما هما، ثم اضغط «دخول».', '٣. للآيفون: افتح الرابط التالي، ثم زر المشاركة ← «إضافة إلى الشاشة الرئيسية».'];
   for (const st of steps) for (const ln of wrapLines(x, st, W - 2 * P)) { x.fillText(ln, W - P, y); y += 48; }
   x.direction = 'ltr'; x.textAlign = 'center'; x.fillStyle = '#0B4F33'; x.font = F(700, 30); x.fillText(IPHONE_URL.replace(/^https:\/\//, ''), W / 2, y + 10);
   return cv;
 }
-async function shareStaffCard(u, pw) {
+async function shareStaffCard(u, pw, save) {
   let cv; try { cv = await staffCanvas(u, pw); } catch (e) { return toast('تعذّر تحميل مولّد رمز QR، يرجى التأكد من الإنترنت', 'bad'); }
   const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
   const name = `دخول ${u.name}.png`.replace(/[\\/:*?"<>|]/g, '');
   const file = new File([blob], name, { type: 'image/png' });
-  const text = `${schoolName()}\n${u.role === 'admin' ? u.name : titled(u.name)}\nاسم المستخدم: ${u.username}\nتحميل التطبيق (أندرويد): ${apkUrl() || appBase()}\nللآيفون: ${IPHONE_URL}`;
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+  const text = `${schoolName()}\n${u.role === 'admin' ? u.name : titled(u.name)}\nرمز المدرسة: ${publicSchoolCode()}\nاسم المستخدم: ${u.username}\nتحميل التطبيق (أندرويد): ${apkUrl() || appBase()}\nللآيفون: ${IPHONE_URL}`;
+  if (!save && navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: name, text }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
@@ -2354,6 +2376,7 @@ VIEWS.admin = async (sec = 'home') => {
   if (!S.me || !isManager()) { await loadMe(); if (!S.me || !isManager()) return replace('login', 'admin'); }
   if (!gateOK('admin')) return replace('login', 'admin');
   LS.set('adala_last_gate', 'admin'); S.ctx = 'admin'; if (sec !== 'home') S.tileEdit = 0;
+  if (!DEMO) setTimeout(syncCodesOnce, 4000);
   const t = ADMIN_TILES.find(x => x[0] === sec);
   shell({ title: sec === 'home' ? 'بوابة إدارة المدرسة' : t?.[2] || schoolName(), sub: sec === 'home' ? `${S.me.name} · ${schoolName()}` : schoolName() });
   try { await loadClasses(); await ADM[sec]($('#main')); } catch (e) { setMain(`<div class="card">${icon('alert')} ${esc(errMsg(e))}</div>`); }
@@ -2376,7 +2399,7 @@ ADM.home = async m => {
   const tiles = orderedTiles().filter(t => (t[3] === 'counsel' ? canCounsel() : t[0] === 'school' ? can('settings') || can('backup') : can(t[3])) && (ed || t[0] !== 'pending' || S.school?.requireApproval || pend.length))
     .map(t => `<button class="tile" data-k="${t[0]}" ${ed ? '' : `onclick="A.adm('${t[0]}')"`}>${!ed && badge[t[0]] ? `<span class="badge">${badge[t[0]]}</span>` : ''}${tileIc(t[0], t[1])}<span>${t[2]}</span></button>`).join('');
   const sortBar = S.me.role !== 'admin' ? '' : ed
-    ? `<div class="alert ok" style="margin-top:12px"><h4>${icon('edit')}اسحب أي أيقونة إلى مكانها الجديد</h4>يُحفظ الترتيب لك وللمشرفين.<div class="btns" style="margin-top:10px"><button class="btn ok" id="tsB" onclick="A.tileSave()">${icon('check', 'sm')}حفظ الترتيب</button><button class="btn" onclick="S.tileEdit=0;refresh()">إلغاء</button><button class="btn" onclick="A.tileReset()">${icon('refresh', 'sm')}الترتيب الأصلي</button></div></div>`
+    ? `<div class="alert ok" style="margin-top:12px"><h4>${icon('edit')}اضغط مطوّلاً على الأيقونة ثم اسحبها لمكانها الجديد</h4>اللمس العادي يحرّك الصفحة فقط. يُحفظ الترتيب لك وللمشرفين.<div class="btns" style="margin-top:10px"><button class="btn ok" id="tsB" onclick="A.tileSave()">${icon('check', 'sm')}حفظ الترتيب</button><button class="btn" onclick="S.tileEdit=0;refresh()">إلغاء</button><button class="btn" onclick="A.tileReset()">${icon('refresh', 'sm')}الترتيب الأصلي</button></div></div>`
     : `<div style="text-align:center;margin-top:10px"><button class="btn sm" onclick="S.tileEdit=1;refresh()">${icon('edit', 'sm')}ترتيب الأيقونات</button></div>`;
   const al = alerts.sort((a, b) => b.count - a.count).slice(0, 6);
   m.innerHTML = `${!S.classes.length && can('settings') ? `<div class="alert warn"><h4>${icon('info')}ابدأ من هنا</h4>أضف الصفوف والشعب والمواد، ثم أضف الطلاب ووزّع الكودات.<div class="btns" style="margin-top:10px"><button class="btn gold" onclick="A.adm('classes')">${icon('layers', 'sm')}الصفوف والمواد</button></div></div>` : ''}
@@ -2392,32 +2415,42 @@ function orderedTiles() {
   const pos = k => { const i = o.indexOf(k); return i < 0 ? 1000 + ADMIN_TILES.findIndex(t => t[0] === k) : i; };
   return ADMIN_TILES.slice().sort((a, b) => pos(a[0]) - pos(b[0]));
 }
+// الترتيب: ضغطة مطوّلة على الأيقونة (ثلث ثانية تقريباً) ترفعها، وبعدها تسحبها لمكانها. اللمس العادي يحرّك الصفحة فقط
 function tileDrag(box) {
   if (!box) return;
-  let el = null, sx = 0, sy = 0;
+  let el = null, cand = null, timer = 0, sx = 0, sy = 0, px = 0, py = 0, pid = 0;
   const flip = fn => {
     const els = [...box.children], before = new Map(els.map(e => [e, e.getBoundingClientRect()]));
     fn();
     for (const e of els) { if (e === el) continue; const a = before.get(e), b = e.getBoundingClientRect(); const dx = a.left - b.left, dy = a.top - b.top; if (dx || dy) { e.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 180, easing: 'ease-out' }); } }
   };
+  const place = (x, y) => { el.style.transform = 'none'; const r = el.getBoundingClientRect(); el.style.transform = `translate(${x - sx - r.left}px,${y - sy - r.top}px) scale(1.08)`; };
   box.addEventListener('pointerdown', e => {
-    const t = e.target.closest('.tile'); if (!t) return;
-    e.preventDefault(); el = t; const r = t.getBoundingClientRect(); sx = e.clientX - r.left; sy = e.clientY - r.top;
-    t.setPointerCapture(e.pointerId); t.classList.add('drag');
+    const t = e.target.closest('.tile'); if (!t || el) return;
+    cand = t; px = e.clientX; py = e.clientY; pid = e.pointerId; clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!cand) return; el = cand; cand = null;
+      const r = el.getBoundingClientRect(); sx = px - r.left; sy = py - r.top;
+      try { el.setPointerCapture(pid); } catch (err) { }
+      el.classList.add('drag'); place(px, py);
+      try { navigator.vibrate?.(25); } catch (err) { }
+    }, 350);
   });
   box.addEventListener('pointermove', e => {
+    if (cand && !el) { if (Math.hypot(e.clientX - px, e.clientY - py) > 10) { clearTimeout(timer); cand = null; } return; }
     if (!el) return; e.preventDefault();
-    el.style.transform = 'none'; const r = el.getBoundingClientRect();
-    el.style.transform = `translate(${e.clientX - sx - r.left}px,${e.clientY - sy - r.top}px) scale(1.06)`;
+    place(e.clientX, e.clientY);
     el.style.pointerEvents = 'none'; const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.tile'); el.style.pointerEvents = '';
     if (!over || over === el || over.parentNode !== box) return;
     const kids = [...box.children], i = kids.indexOf(el), j = kids.indexOf(over);
     flip(() => box.insertBefore(el, i < j ? over.nextSibling : over));
-    el.style.transform = 'none'; const r3 = el.getBoundingClientRect();
-    el.style.transform = `translate(${e.clientX - sx - r3.left}px,${e.clientY - sy - r3.top}px) scale(1.06)`;
+    place(e.clientX, e.clientY);
   });
-  const end = () => { if (!el) return; el.classList.remove('drag'); el.animate([{ transform: el.style.transform }, { transform: 'none' }], { duration: 160, easing: 'ease-out' }); el.style.transform = ''; el = null; };
+  const end = () => { clearTimeout(timer); cand = null; if (!el) return; el.classList.remove('drag'); el.animate([{ transform: el.style.transform }, { transform: 'none' }], { duration: 160, easing: 'ease-out' }); el.style.transform = ''; el = null; };
   box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+  // أثناء السحب نمنع الصفحة من التمرير
+  box.addEventListener('touchmove', e => { if (el) e.preventDefault(); }, { passive: false });
+  box.addEventListener('contextmenu', e => e.preventDefault());
 }
 A.tileSave = () => busy('#tsB', async () => {
   const keys = [...$$('#admTiles .tile')].map(t => t.dataset.k);
@@ -2649,7 +2682,7 @@ A.stuScope = async all => {
   stuRender(); $('#stuQ')?.focus();
 };
 async function uniqueCode(taken = new Set()) {
-  for (let i = 0; i < 6; i++) { const c = genCode(); if (taken.has(c)) continue; if (!(await DB.get('students', c))) return c; }
+  for (let i = 0; i < 8; i++) { const c = genCode(); if (taken.has(c)) continue; if (!(await DB.get('students', c)) && !(await codeTakenCentral(c))) return c; }
   throw new Error('code');
 }
 function newStudent(name, cls, sec, phone = '') {
@@ -2686,7 +2719,8 @@ A.savePasteStudents = () => busy('#psb', async () => {
     if (l.split(' ').length < 2) continue; const n = normAr(l); if (have.has(n)) continue; have.add(n); names.push(l);
   }
   if (!names.length) return toast('لا توجد أسماء جديدة', 'bad');
-  const taken = new Set(); const ops = names.map(n => { let c; do c = genCode(); while (taken.has(c)); taken.add(c); return { op: 'set', c: 'students', id: c, data: newStudent(n, p.cls, p.sec) }; });
+  const taken = new Set(); const ops = [];
+  for (const n of names) { const c = await uniqueCode(taken); taken.add(c); ops.push({ op: 'set', c: 'students', id: c, data: newStudent(n, p.cls, p.sec) }); }
   await DB.batch(ops); regCodes(ops.map(o => o.id)); dropCache(); await log('إضافة قائمة طلاب', `${clsName(p.cls)} ${p.sec} - ${names.length}`);
   A.closeModal(); toast(`تمت إضافة ${names.length} طالب وتوليد كوداتهم`, 'ok'); refresh();
 });
@@ -3182,9 +3216,9 @@ A.staffCard = (id, pw = '') => {
   openModal('بطاقة الدخول', `<p style="margin-top:0">${esc(u.name)} · اسم المستخدم: <b dir="ltr">${esc(u.username)}</b></p>
     <label class="f"><span>كلمة السر (اختياري، لتظهر في الصورة)</span><input class="in" id="scP" dir="ltr" autocomplete="off" value="${esc(pw)}" placeholder="اتركه فارغاً إذا لا تريدها في الصورة"></label>
     <p class="hint">كلمة السر لا تُحفظ في التطبيق، لذلك تُكتب هنا عند الإرسال فقط.</p>
-    <button class="btn ok block" id="scB" onclick="A.staffCardGo('${id}')">${icon('whatsapp', 'sm')}إرسال البطاقة (صورة)</button>`);
+    <div class="btns"><button class="btn ok" id="scB" onclick="A.staffCardGo('${id}')">${icon('whatsapp', 'sm')}إرسال واتساب</button><button class="btn" id="scS" onclick="A.staffCardGo('${id}',1)">${icon('download', 'sm')}حفظ الصورة</button></div>`);
 };
-A.staffCardGo = id => busy('#scB', async () => { const u = S.staffList.find(s => s.uid === id); await shareStaffCard(u, $('#scP').value.trim()); });
+A.staffCardGo = (id, save) => busy(save ? '#scS' : '#scB', async () => { const u = S.staffList.find(s => s.uid === id); await shareStaffCard(u, $('#scP').value.trim(), !!save); });
 A.editStaff = id => {
   const x = S.staffList.find(s => s.uid === id) || { name: '', username: '', role: 'teacher', perms: {}, assign: [], active: true };
   if (x.role === 'admin' && S.me.role !== 'admin') return toast('يعدّل حساب الإدارة المدير فقط', 'bad');
@@ -3243,7 +3277,7 @@ A.saveStaff = () => busy('#sfB', async () => {
     await DB.set('staff', id, { name, username: u.toLowerCase(), role: e.role, perms: e.role === 'supervisor' ? e.perms : {}, assign: e.assign, counsel: !!$('#sfC')?.checked, active: true, at: now() });
     await log('إضافة حساب', `${name} (${ROLE_NAME[e.role]})`);
     S.newSt = { name, username: u.toLowerCase(), role: e.role }; S.newPw = p;
-    A.closeModal(); openModal('تمت إضافة الحساب', `<p>سلّم هذه المعلومات إلى  <b>${esc(name)}</b>:</p><div class="card" style="box-shadow:none;background:var(--soft)"><p style="margin:0">اسم المستخدم: <b dir="ltr">${esc(u.toLowerCase())}</b></p><p style="margin:6px 0 0">كلمة السر: <b dir="ltr">${esc(p)}</b></p></div><p class="hint">ويمكنه تغيير كلمة السر من الإعدادات بعد الدخول.</p><button class="btn ok block" id="scB" onclick="busy('#scB',()=>shareStaffCard(S.newSt,S.newPw))">${icon('whatsapp', 'sm')}إرسال بطاقة الدخول (صورة)</button><button class="btn block" style="margin-top:8px" onclick="A.closeModal()">تمام</button>`, { onClose: refresh });
+    A.closeModal(); openModal('تمت إضافة الحساب', `<p>سلّم هذه المعلومات إلى  <b>${esc(name)}</b>:</p><div class="card" style="box-shadow:none;background:var(--soft)"><p style="margin:0">رمز المدرسة: <b dir="ltr">${esc(publicSchoolCode())}</b></p><p style="margin:6px 0 0">اسم المستخدم: <b dir="ltr">${esc(u.toLowerCase())}</b></p><p style="margin:6px 0 0">كلمة السر: <b dir="ltr">${esc(p)}</b></p></div><p class="hint">ويمكنه تغيير كلمة السر من الإعدادات بعد الدخول.</p><p style="margin:10px 0 6px;font-weight:700">بطاقة الدخول (صورة):</p><div class="btns"><button class="btn ok" id="scB" onclick="busy('#scB',()=>shareStaffCard(S.newSt,S.newPw))">${icon('whatsapp', 'sm')}إرسال واتساب</button><button class="btn" id="scS" onclick="busy('#scS',()=>shareStaffCard(S.newSt,S.newPw,1))">${icon('download', 'sm')}حفظ الصورة</button></div><button class="btn block" style="margin-top:8px" onclick="A.closeModal()">تمام</button>`, { onClose: refresh });
     return;
   }
   const old = S.staffList.find(s => s.uid === e.id);
@@ -3401,8 +3435,8 @@ async function schoolSettings(m) {
     <label class="f"><span>اسم المدرسة</span><input class="in" id="ssN" value="${esc(s.name)}"></label>
     <label class="f"><span>السنة الدراسية</span><input class="in" id="ssY" value="${esc(s.year)}" dir="ltr"></label>
     <label class="f"><span>رابط صفحة المدرسة على فيسبوك</span><input class="in" id="ssF" value="${esc(s.fb || '')}" dir="ltr" placeholder="https://facebook.com/..."></label>
-    <label class="f"><span>رابط تحميل التطبيق (APK) — يُطبع رمز QR على بطاقات الكودات</span><input class="in" id="ssK" value="${esc(apkUrl())}" dir="ltr" placeholder="https://drive.google.com/file/d/..."></label>
-    <label class="f"><span>رابط خدمة الإشعارات</span><input class="in" id="ssU" value="${esc(s.pushUrl || '')}" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec"></label>
+    ${IS_ADALA ? `<label class="f"><span>رابط تحميل التطبيق (APK) — يُطبع رمز QR على بطاقات الكودات</span><input class="in" id="ssK" value="${esc(apkUrl())}" dir="ltr" placeholder="https://drive.google.com/file/d/..."></label>
+    <label class="f"><span>رابط خدمة الإشعارات</span><input class="in" id="ssU" value="${esc(s.pushUrl || '')}" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec"></label>` : ''}
     <label class="f"><span>صيغة التاريخ في الرسائل والاستدعاءات</span><select class="in" id="ssD"><option value="num" ${s.dateFmt !== 'names' ? 'selected' : ''}>بالأرقام: 22/11/2026</option><option value="names" ${s.dateFmt === 'names' ? 'selected' : ''}>بأسماء الأشهر: 22 تشرين الثاني 2026</option></select></label>
     <div class="grid2"><label class="f"><span>حد الغياب للتنبيه</span><input class="in" id="ssA" value="${absLimit()}" inputmode="numeric" dir="ltr"></label>
     <label class="f"><span>درجة النجاح</span><input class="in" id="ssP" value="${passMark()}" inputmode="numeric" dir="ltr"></label></div>
@@ -3412,9 +3446,9 @@ async function schoolSettings(m) {
 A.saveSchool = () => busy('#ssB', async () => {
   const fb = val('ssF');
   if (fb && !/^https?:\/\/([a-z0-9-]+\.)*(facebook\.com|fb\.com|fb\.me)\//i.test(fb)) return toast('يجب أن يكون الرابط رابط فيسبوك يبدأ بـ https://', 'bad');
-  const pu = val('ssU').replace(/\/+$/, '');
+  const pu = IS_ADALA ? val('ssU').replace(/\/+$/, '') : (S.school.pushUrl || '');
   if (pu && !/^https:\/\/[a-z0-9.-]+(\/[\w.\/-]*)?$/i.test(pu)) return toast('يجب أن يبدأ رابط خدمة الإشعارات بـ https://', 'bad');
-  const ak = val('ssK');
+  const ak = IS_ADALA ? val('ssK') : (S.school.apkUrl || '');
   if (ak && !/^https:\/\/\S+$/i.test(ak)) return toast('يجب أن يبدأ رابط تحميل التطبيق بـ https://', 'bad');
   const patch = { name: val('ssN') || APP_NAME, year: val('ssY'), fb, pushUrl: pu, apkUrl: ak, dateFmt: val('ssD') === 'names' ? 'names' : 'num', absenceLimit: Math.max(1, +toEn(val('ssA')) || 10), passMark: Math.max(1, +toEn(val('ssP')) || 50), exams: [...new Set(val('ssE').split('\n').map(safeKey).filter(Boolean))] };
   await DB.update('config', 'school', patch); Object.assign(S.school, patch); await log('تعديل إعدادات المدرسة', ''); toast('تم حفظ الإعدادات', 'ok'); refresh();
@@ -3489,10 +3523,27 @@ const COLLS = ['config', 'staff', 'classes', 'students', 'timetables', 'announce
 const subTabs = (key, tabs) => { tabs = tabs.filter(t => t[2] !== false); if (!tabs.find(t => t[0] === S[key])) S[key] = tabs[0][0];
   return tabs.length < 2 ? '' : `<div class="seg" style="margin-bottom:12px">${tabs.map(([k, t]) => `<button class="${S[key] === k ? 'on' : ''}" onclick="S.${key}='${k}';refresh()">${t}</button>`).join('')}</div>`; };
 ADM.school = async m => {
-  const tb = subTabs('scT', [['set', 'إعدادات المدرسة', can('settings')], ['bk', 'النسخ الاحتياطي', can('backup')], ['links', 'روابط المشروع', S.me.role === 'admin']]);
+  const tb = subTabs('scT', [['set', 'إعدادات المدرسة', can('settings')], ['bk', 'النسخ الاحتياطي', can('backup')], ['links', 'روابط المشروع', S.me.role === 'admin' && IS_ADALA], ['info', 'معلومات مدرستي', S.me.role === 'admin' && !IS_ADALA]]);
   m.innerHTML = tb + '<div id="subBody"></div>'; const b = $('#subBody');
-  return S.scT === 'bk' ? ADM.backup(b) : S.scT === 'links' ? projectLinks(b) : schoolSettings(b);
+  return S.scT === 'bk' ? ADM.backup(b) : S.scT === 'links' ? projectLinks(b) : S.scT === 'info' ? schoolInfo(b) : schoolSettings(b);
 };
+// ---------- معلومات المدرسة على المنصة (لمدراء المدارس غير العدالة) ----------
+function schoolInfo(m) {
+  const pid = FIREBASE_CONFIG?.projectId || '';
+  const items = [
+    ['رمز المدرسة (يدخله الكادر)', publicSchoolCode()],
+    ['لوحة قاعدة بيانات مدرستك (Firebase)', pid ? 'https://console.firebase.google.com/project/' + pid : ''],
+    ['رابط تحميل التطبيق (أندرويد)', APK_URL],
+    ['رابط الآيفون (سفاري ← إضافة للشاشة الرئيسية)', IPHONE_URL]
+  ].filter(x => x[1]);
+  const ph = DEV.phones.map(n => `<a class="btn sm" href="tel:${n}" dir="ltr">${icon('phone', 'sm')}${n}</a>`).join('');
+  m.innerHTML = `<div class="card"><h3>${icon('school')}معلومات مدرستي على المنصة</h3>
+    ${items.map(([lb, v], i) => `<label class="f"><span>${lb}</span><input class="in" id="si_${i}" dir="ltr" readonly value="${esc(v)}"></label>
+      <div class="btns" style="margin:-6px 0 12px">${/^https?:/.test(v) ? `<a class="btn sm" href="${esc(v)}" target="_blank" rel="noopener">${icon('eye', 'sm')}فتح</a>` : ''}<button class="btn sm" type="button" onclick="A.copyLink('si_${i}')">${icon('clipboard', 'sm')}نسخ</button><button class="btn sm" type="button" onclick="A.shareLink('si_${i}')">${icon('upload', 'sm')}مشاركة</button></div>`).join('')}
+    </div>
+    <div class="card" style="margin-top:10px"><h3>${icon('info')}الدعم الفني</h3>
+      <p class="muted small" style="margin-top:0">${esc(DEV.name)}</p><div class="btns">${ph}</div></div>`;
+}
 // ---------- روابط ومعلومات المشروع (للإدارة فقط) ----------
 async function projectLinks(m) {
   m.innerHTML = loadingHTML();
@@ -3517,7 +3568,7 @@ async function projectLinks(m) {
       <button class="btn pri block" id="plB" style="margin-top:10px" onclick="A.saveLinks()">${icon('check', 'sm')}حفظ</button></div>`;
 }
 A.copyLink = id => { const v = val(id); if (!v) return; navigator.clipboard?.writeText(v); toast('تم النسخ'); };
-A.shareLink = async id => { const v = val(id); if (!v) return; try { if (navigator.share) { await navigator.share({ url: v }); return; } } catch (e) { return; } navigator.clipboard?.writeText(v); toast('تم النسخ (المشاركة غير متاحة)'); };
+A.shareLink = async id => { const v = val(id); if (!v) return; try { if (navigator.share) { await navigator.share(/^https?:/.test(v) ? { url: v } : { text: v }); return; } } catch (e) { return; } navigator.clipboard?.writeText(v); toast('تم النسخ (المشاركة غير متاحة)'); };
 A.saveLinks = () => busy('#plB', async () => {
   const keys = ['repo', 'app', 'apk', 'iphone', 'pushproj', 'push', 'firebase', 'pkg', 'pid'];
   const data = {}; keys.forEach(k => data[k] = val('pl_' + k).trim()); data.notes = val('pl_notes').trim();
