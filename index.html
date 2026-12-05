@@ -5027,23 +5027,38 @@ A.resSend = () => busy('#rsSend', async () => {
 const VAPID_KEY = 'BPerWz4xaZnZRB3_Ao_evBJ3IHuEc3gWN6LHWbzEiy39cJbDY2GfGDkyCaR5Zn_ekyDrl3KRnzH2AM-RKua21Aw';
 const FB_BASE = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const PUSH_URL = 'https://script.google.com/macros/s/AKfycby9uBsRjrRhqaOzyVH94vRtQGTRojloGSK2rg3Wu4D3P3I4ZnV1cdAAccaA0c_YAUE54w/exec';
-// الإشعارات المركزية لكل المدارس (مشروع tkamul-center). العدالة تبقى على خدمتها الحالية لحين نقلها
+// الإشعارات المركزية لكل المدارس، والعدالة ضمنها (مشروع tkamul-center)
 const CENTER_VAPID = 'BBGfrOZRJ13DvVwg5Tu7G-Vt0OaG0io0MZINaaLXt87G9QXTr9tWfx-MZtdQLr2SVn_nJoKDdNRAyJaqPQYRhPA';
 const CENTER_PUSH_URL = 'https://script.google.com/macros/s/AKfycbzgDMD-JsrF5AvqFCVy0LMWIdpcDcuhx3K7vThWbEviVtVA5amyRqPBSzEmnnwUbZEO/exec';
-const pushCentral = () => !IS_ADALA;
-const pushUrl = () => pushCentral() ? CENTER_PUSH_URL : (S.school?.pushUrl || PUSH_URL).trim();
+const pushCentral = () => true;
+const pushUrl = () => CENTER_PUSH_URL;
+// فترة انتقالية للعدالة: نرسل للخدمة القديمة أيضاً حتى توصل للأجهزة الي بعدها ما فتحت التطبيق وانتقلت.
+// الجهاز المنتقل يُلغى تسجيله القديم، فما يوصله إشعار مكرر
+const legacyPushUrl = () => IS_ADALA && Date.now() < Date.UTC(2027, 2, 1) ? (S.school?.pushUrl || PUSH_URL).trim() : '';
 const pushMessaging = async m => pushCentral() ? m.getMessaging((await centerInit()).app) : m.getMessaging(FB.mainApp || FB.app);
 const pushSupported = () => !DEMO && (!pushCentral() || (!!CENTER_VAPID && !!CENTER_PUSH_URL)) && 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
 const pushOn = () => pushSupported() && Notification.permission === 'granted' && !!LS.get('adala_push_id') && !LS.get('adala_push_off', 0);
 async function sha256hex(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
 
 // ---------- ولي الأمر: تسجيل الموبايل لاستلام الإشعارات ----------
-async function registerPush(force = false) {
+// طلبات التسجيل تمشي بالدور (وحدة بعد وحدة) حتى ما يلغي طلبٌ اشتراكَ طلبٍ ثاني أثناء النقل
+let _pushQ = Promise.resolve();
+function registerPush(force = false) { const p = _pushQ.then(() => registerPushNow(force)); _pushQ = p.catch(() => { }); return p; }
+async function registerPushNow(force = false) {
   if (!pushSupported() || Notification.permission !== 'granted' || LS.get('adala_push_off', 0)) return false;
   const m = await import(FB_BASE + 'firebase-messaging.js');
   if (!(await m.isSupported())) throw new Error('unsupported');
   const reg = await navigator.serviceWorker.register('sw.js');
   await navigator.serviceWorker.ready;
+  // نقل الجهاز من خدمة العدالة القديمة للمركزية: نلغي اشتراكه القديم أولاً (مفتاحه مختلف)
+  if (LS.get('tk_push_mode') !== 'central') {
+    // ما نلغي القديم إلا بعد التأكد إن الاتصال بالمشروع المركزي شغال، حتى ما يبقى الجهاز بلا إشعارات
+    const c = await centerInit();
+    if (!c.auth.currentUser) throw new Error('center-auth');
+    if (IS_ADALA && (FB.mainApp || FB.app)) { try { await m.deleteToken(m.getMessaging(FB.mainApp || FB.app)); } catch (e) { } }
+    try { const sub = await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) { }
+    LS.set('adala_push_sig', '');
+  }
   const token = await m.getToken(await pushMessaging(m), { vapidKey: pushCentral() ? CENTER_VAPID : VAPID_KEY, serviceWorkerRegistration: reg });
   if (!token) throw new Error('no-token');
   const dead = new Set(LS.get('adala_dead', [])), k = kids().filter(x => !dead.has(x.code));
@@ -5056,6 +5071,7 @@ async function registerPush(force = false) {
   if (pushCentral()) {
     const P = x => SCHOOL_CODE + '|' + x;
     await centerSet('tokens', id, { token, school: SCHOOL_CODE, codes: codes.map(P), scopes: scopes.map(P), at: now() });
+    LS.set('tk_push_mode', 'central');
   } else await DB.set('tokens', id, { token, codes, scopes, at: now() });
   LS.set('adala_push_sig', sig); LS.set('adala_push_id', id);
   return true;
@@ -5109,6 +5125,9 @@ A.pushToggle = async on => {
   } else {
     LS.set('adala_push_off', 1);
     try { const m = await import(FB_BASE + 'firebase-messaging.js'); await m.deleteToken(await pushMessaging(m)); } catch (e) { }
+    // جهاز ما انتقل بعد: نلغي تسجيله القديم أيضاً حتى ما توصله إشعارات الخدمة القديمة
+    if (IS_ADALA && LS.get('tk_push_mode') !== 'central') { try { const m = await import(FB_BASE + 'firebase-messaging.js'); await m.deleteToken(m.getMessaging(FB.mainApp || FB.app)); } catch (e) { } }
+    try { const r = await navigator.serviceWorker.getRegistration(); const sub = r && await r.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) { }
     ['adala_push_id', 'adala_push_sig'].forEach(k => LS.set(k, ''));
     set(false, 'غير مفعّلة'); toast('تم إيقاف الإشعارات على هذا الهاتف');
   }
@@ -5121,16 +5140,16 @@ A.pushDenied = () => openModal('الإشعارات مقفولة بالهاتف',
   <p class="hint">إذا كنت تستخدم المتصفح: اضغط القفل 🔒 بجانب الرابط ← الأذونات ← الإشعارات ← سماح.</p>`);
 
 // ---------- الإدارة والمدرسين: إرسال الإشعارات ----------
-async function pushCall(payload, au = FB.auth) {
-  const url = pushUrl(); if (!url || DEMO || !au?.currentUser) return null;
+async function pushCall(payload, au = FB.auth, url = pushUrl()) {
+  if (!url || DEMO || !au?.currentUser) return null;
   const idToken = await au.currentUser.getIdToken();
   const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...payload, idToken, school: SCHOOL_CODE, title: schoolName(), base: appBase() }), redirect: 'follow' });
   return r.json().catch(() => null);
 }
 // ولي الأمر كتب للمرشد: إشعار لأجهزة المرشدين (الخدمة تتأكد إن الرسالة جديدة فعلاً)
 function pushCounsel(code) {
-  const url = pushUrl(); if (!url || DEMO) return;
-  fetch(url, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ cs: code, school: SCHOOL_CODE, title: schoolName(), base: appBase() }), redirect: 'follow' }).catch(() => { });
+  if (DEMO) return;
+  [pushUrl(), legacyPushUrl()].filter(Boolean).forEach(url => fetch(url, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ cs: code, school: SCHOOL_CODE, title: schoolName(), base: appBase() }), redirect: 'follow' }).catch(() => { }));
 }
 // جهاز المرشد يستلم رسائل أولياء الأمور
 function syncCsPush() {
@@ -5142,15 +5161,20 @@ function syncCsPush() {
 function pushItems(items) {
   if (!pushUrl() || DEMO || !items.length) return;
   const au = FB.auth;
-  (async () => { for (let i = 0; i < items.length; i += 15) await pushCall({ items: items.slice(i, i + 15) }, au).catch(e => console.warn(e)); })();
+  (async () => {
+    for (const url of [pushUrl(), legacyPushUrl()].filter(Boolean))
+      for (let i = 0; i < items.length; i += 15) await pushCall({ items: items.slice(i, i + 15) }, au, url).catch(e => console.warn(e));
+  })();
 }
 // رسالة وحدة لصف أو شعبة أو كل المدرسة
 function pushScope(scopes, body) {
   if (!pushUrl() || DEMO) return;
   const au = FB.auth;
   (async () => {
-    let cursor = null, n = 0;
-    do { const r = await pushCall({ scopes, body, cursor }, au).catch(() => null); cursor = r?.next || null; } while (cursor && ++n < 80);
+    for (const url of [pushUrl(), legacyPushUrl()].filter(Boolean)) {
+      let cursor = null, n = 0;
+      do { const r = await pushCall({ scopes, body, cursor }, au, url).catch(() => null); cursor = r?.next || null; } while (cursor && ++n < 80);
+    }
   })();
 }
 const short = (s, n = 150) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
