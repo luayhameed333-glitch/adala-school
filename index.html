@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ثانوية العدالة للبنين</title>
+<title>منصة تكامل التربوية</title>
 <meta name="description" content="منصة التواصل بين ثانوية العدالة للبنين وأولياء الأمور">
 <meta name="theme-color" content="#26305c">
 <link rel="manifest" href="manifest.webmanifest">
@@ -1738,6 +1738,7 @@ async function gradesSection(m) {
   }).join('');
   m.innerHTML = head + tabs + autoNote + (draft ? `<div class="alert warn" style="padding:10px 14px"><b>مسودة محفوظة مستعادة.</b> <button class="btn sm" onclick="A.dropDraft()">مسحها</button></div>` : '') +
     `<div class="card" style="padding:6px 12px"><div class="row" style="padding:8px 2px;border-bottom:1px solid var(--line)"><b class="grow">${esc(p.subj)} · ${esc(p.exam)}</b><span class="muted small">${list.length} طالب</span></div>${rows}</div>
+    ${pubMax ? `<div class="card" style="padding:10px 14px;margin-top:10px"><div class="row nw" style="gap:10px"><span class="grow muted small">نُشرت درجات «${esc(p.exam)}» بالخطأ؟ يمكنك نقلها إلى الامتحان الصحيح أو إلغاؤها.</span><button class="btn sm" onclick="A.fixExam()">${icon('edit', 'sm')}نقل أو إلغاء</button></div></div>` : ''}
     <div class="sticky-act"><button class="btn" onclick="A.saveDraft()">${icon('save', 'sm')}حفظ مسودة</button><button class="btn pri" id="pubBtn" onclick="A.publishGrades()">${icon('upload', 'sm')}نشر لأولياء الأمور</button></div>`;
   setTimeout(() => gpCheck(p), 800);
   const ins = $$('.g-in', m);
@@ -1769,6 +1770,42 @@ function collectGrades() {
   $$('.g-in').forEach(i => { if (!validateGrade(i)) bad++; const v = i.value.trim(); if (v !== '') out[i.dataset.code] = v === 'غ' ? 'غ' : +v; });
   return { out, bad };
 }
+// ---------- تصحيح درجات نُشرت في امتحان خاطئ: نقلها لامتحان آخر أو إلغاؤها ----------
+A.fixExam = () => {
+  const p = S.pick, opts = exams().filter(e => e !== p.exam);
+  openModal('نقل أو إلغاء الدرجات', `<p class="muted small" style="margin-top:0">${esc(p.subj)} · ${esc(p.exam)} · ${esc(clsName(p.cls))} ${esc(p.sec)}</p>
+    <label class="f"><span>ماذا تريد أن تفعل؟</span><select class="in" id="fxTo"><option value="">— اختر —</option>${opts.map(e => `<option value="${esc(e)}">نقلها إلى: ${esc(e)}</option>`).join('')}<option value="__del">إلغاء الدرجات نهائياً</option></select></label>
+    <p class="hint">يُبلَّغ كل ولي أمر بالتصحيح، وتختفي الدرجة الخاطئة من صفحته.</p>
+    <button class="btn pri block" id="fxBtn" style="margin-top:10px" onclick="A.fixExamGo()">${icon('check', 'sm')}تنفيذ</button>`);
+};
+A.fixExamGo = () => busy('#fxBtn', async () => {
+  const p = S.pick, to = val('fxTo'); if (!to) return toast('اختر الامتحان الصحيح أو الإلغاء', 'bad');
+  const del = to === '__del', sk = safeKey(p.subj), ek = safeKey(p.exam), tk = del ? '' : safeKey(to), t = now();
+  let list; try { list = await serverSection(p.cls, p.sec); } catch (e) { return toast('تحقق من الاتصال بالإنترنت ثم أعد المحاولة', 'bad'); }
+  const pub = list.filter(s => s.grades?.[sk]?.[ek]?.v != null);
+  if (!pub.length) { A.closeModal(); return toast('لا توجد درجات منشورة لهذا الامتحان', 'bad'); }
+  const clash = del ? [] : pub.filter(s => s.grades?.[sk]?.[tk]?.v != null);
+  const msg = del ? `سيتم إلغاء ${pub.length} درجة لمادة ${p.subj} (${p.exam}) وإبلاغ أولياء الأمور.`
+    : `سيتم نقل ${pub.length} درجة لمادة ${p.subj} من «${p.exam}» إلى «${to}» وإبلاغ أولياء الأمور.` + (clash.length ? `\n\n⚠️ ${clash.length} طالب لديهم درجة في «${to}» مسبقاً، وستُستبدل.` : '');
+  if (!await confirmBox(msg, { ok: del ? 'إلغاء الدرجات' : 'نقل الدرجات', danger: del })) return;
+  const pi = [], ops = pub.map(s => {
+    const g = s.grades[sk][ek], nm = firstName(s.name);
+    const isG = (f, ex) => f.type === 'grade' && f.subj === p.subj && f.exam === ex;
+    const wrong = (s.feed || []).filter(f => isG(f, p.exam));
+    let feed = (s.feed || []).filter(f => !isG(f, p.exam) && (del || !isG(f, to)));
+    if (!del && wrong.length) { const f = wrong[wrong.length - 1]; feed = feed.concat({ ...f, exam: to, text: String(f.text || '').split(`(${p.exam})`).join(`(${to})`) }); }
+    const data = { [`grades.${sk}.${ek}`]: DEL, feed, upd: t };
+    if (!del) data[`grades.${sk}.${tk}`] = { ...g, at: t };
+    pi.push({ code: s.code, body: del ? `تصحيح: أُلغيت درجة الطالب ${nm} في مادة ${p.subj} (${p.exam}) لأنها نُشرت بالخطأ.` : `تصحيح: درجة الطالب ${nm} في مادة ${p.subj} هي لـ «${to}» وليست لـ «${p.exam}».` });
+    return { op: 'update', c: 'students', id: s.code, data };
+  });
+  for (let i = 0; i < ops.length; i += 200) await DB.batch(ops.slice(i, i + 200));
+  dropCache(); pushItems(pi); LS.del(draftKey(p)); gpDel(pub.map(s => `${s.code}|${sk}|${ek}`));
+  await log(del ? 'إلغاء درجات' : 'نقل درجات', `${p.subj} - ${p.exam}${del ? '' : ' ← ' + to} - ${clsName(p.cls)} ${p.sec} - ${pub.length} طالب`).catch(() => { });
+  A.closeModal(); toast(del ? `تم إلغاء ${pub.length} درجة وإبلاغ أولياء الأمور` : `تم نقل ${pub.length} درجة إلى «${to}»`, 'ok');
+  if (!del) { p.exam = to; S.exManual = `${p.cls}|${p.sec}|${p.subj}`; LS.set('adala_pick', S.pick); }
+  refresh();
+});
 A.saveDraft = () => { const { out } = collectGrades(); LS.set(draftKey(S.pick), out); toast('تم حفظ المسودة في هذا الجهاز', 'ok'); };
 A.dropDraft = () => { LS.del(draftKey(S.pick)); refresh(); };
 A.publishGrades = () => busy('#pubBtn', async () => {
@@ -5215,6 +5252,8 @@ function pushScope(scopes, body) {
 }
 const short = (s, n = 150) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
+// عنوان تبويب المتصفح: اسم المنصة في الشاشة العامة، واسم المدرسة بعد دخولها
+Object.keys(VIEWS).forEach(k => { const f = VIEWS[k]; VIEWS[k] = (...a) => { const r = f(...a); try { document.title = (k === 'landing' || !SCHOOL_CODE) ? 'منصة تكامل التربوية' : schoolName(); } catch (e) { } return r; }; });
 boot();
 
 </script>
