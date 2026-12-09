@@ -1197,7 +1197,7 @@ const IC = {
 };
 const icon = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n] || ''}</svg>`;
 const LOGO_SVG = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#0f4c5c"/><circle cx="32" cy="32" r="27" fill="none" stroke="#c9a227" stroke-width="1.2" opacity=".6"/><g stroke="#c9a227" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M32 15v31M23 47h18M17 22h30"/><path d="M17 22l-6 12M17 22l6 12M47 22l-6 12M47 22l6 12"/><path d="M10 34a7 3.5 0 0 0 14 0zM40 34a7 3.5 0 0 0 14 0z" fill="#c9a227" fill-opacity=".25"/></g><circle cx="32" cy="14" r="2.6" fill="#c9a227"/></svg>`;
-const logoSrc = () => S.school?.logo || DEFAULT_LOGO;
+const logoSrc = () => S.school?.logo || (IS_ADALA ? DEFAULT_LOGO : BRAND_LOGO);
 const logoHTML = () => `<img src="${esc(logoSrc())}" alt="شعار المدرسة">`;
 // بطاقة المطور تظهر بأول كل بوابة
 function devStrip(compact = false) {
@@ -1359,7 +1359,10 @@ VIEWS.setup = () => {
   shell({
     title: 'تجهيز التطبيق لأول مرة', body: `
     <div class="card"><h3>${icon('school')}بيانات المدرسة</h3>
-      <label class="f"><span>اسم المدرسة</span><input class="in" id="sn" value="${esc(APP_NAME)}"></label>
+      <label class="f"><span>اسم المدرسة</span><input class="in" id="sn" value="${esc(IS_ADALA ? APP_NAME : (LS.get('tk_name_' + SCHOOL_CODE, '') || ''))}" placeholder="مثال: ثانوية الفراهيدي للبنين"></label>
+      <div class="f" style="margin-bottom:14px"><span>شعار المدرسة (اختياري، ويمكن إضافته لاحقاً من الإعدادات)</span>
+        <div class="row nw" style="gap:12px;margin-top:6px"><div class="w-logo" id="setLogoPv" style="width:64px;height:64px;flex:none"><img src="${S.setupLogo || (IS_ADALA ? DEFAULT_LOGO : BRAND_LOGO)}" alt=""></div>
+        <label class="btn grow">${icon('upload', 'sm')}${S.setupLogo ? 'تغيير الشعار' : 'إضافة شعار المدرسة'}<input type="file" accept="image/*" hidden onchange="S.lgSetup=true;A.logoFromFile(this.files[0])"></label></div></div>
       <label class="f"><span>السنة الدراسية</span><input class="in" id="sy" value="${yr}" dir="ltr"></label>
     </div>
     <div class="card"><h3>${icon('shield')}حساب الإدارة</h3>
@@ -1382,7 +1385,7 @@ A.doSetup = () => busy('#setupBtn', async () => {
   let id;
   try { id = await AU.createSelf(u, p); }
   catch (e) { if (!/email-already-in-use/.test(e?.code || '')) throw e; id = await AU.login(u, p); } // محاولة سابقة أنشأت الحساب ولم تكمل
-  try { await DB.set('config', 'school', { name, year, adminUid: id, exams: DEFAULT_EXAMS, absenceLimit: 10, passMark: 50, requireApproval: false, fb: '', created: now() }); }
+  try { await DB.set('config', 'school', { name, year, adminUid: id, exams: DEFAULT_EXAMS, absenceLimit: 10, passMark: 50, requireApproval: false, fb: '', created: now(), ...(S.setupLogo ? { logo: S.setupLogo } : {}) }); }
   catch (e) { if (/not-found/.test(e?.code || e?.message || '')) { toast('قاعدة البيانات (Firestore) غير مفعّلة في مشروع Firebase لهذه المدرسة. فعّلها باسم (default) ثم أعد المحاولة', 'bad'); return; } throw e; }
   await DB.set('staff', id, { name: an, username: u.toLowerCase(), role: 'admin', perms: { all: true }, assign: [], active: true, at: now() });
   await seedTemplates();
@@ -1565,6 +1568,25 @@ VIEWS.newschool = () => {
     <div id="nsOut"></div>`
   });
 };
+// فحص مشروع Firebase للمدرسة قبل تسجيلها: قاعدة البيانات، القواعد، تسجيل الدخول
+async function checkSchoolCfg(cfg) {
+  let r, j;
+  try { r = await fetch(`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(cfg.projectId)}/databases/(default)/documents/config/school?key=${encodeURIComponent(cfg.apiKey)}`); j = await r.json().catch(() => ({})); }
+  catch (e) { return 'تعذّر الفحص، تأكد من الاتصال بالإنترنت ثم أعد المحاولة'; }
+  const m = String(j?.error?.message || '');
+  if (r.status === 400 && /api key/i.test(m)) return 'الإعدادات غير صحيحة (apiKey). انسخ البلوك من جديد من إعدادات المشروع';
+  if (r.status === 404 && /does not exist/i.test(m)) return 'قاعدة البيانات غير مُنشأة بعد: ارجع للخطوة 2 وأنشئ Firestore (المعرّف default) ثم أعد المحاولة';
+  if (r.status === 403 && /disabled|not been used|has not been/i.test(m)) return 'قاعدة البيانات غير مُنشأة بعد: ارجع للخطوة 2 وأنشئ Firestore ثم انتظر دقيقة وأعد المحاولة';
+  if (r.status === 403) return 'قواعد الحماية غير منشورة: ارجع للخطوة 3 والصق القواعد ثم اضغط Publish';
+  if (r.status === 200) return 'هذه القاعدة مستخدمة لمدرسة أخرى مسبقاً. أنشئ مشروع Firebase جديداً لهذه المدرسة';
+  if (r.status !== 404) return 'تعذّر التحقق من قاعدة البيانات (' + r.status + '). تأكد من الخطوات 2 و3';
+  try {
+    const a = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + encodeURIComponent(cfg.apiKey), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'tkamul-check@tkamul.app', password: 'x-check-0', returnSecureToken: false }) });
+    const am = String((await a.json().catch(() => ({})))?.error?.message || '');
+    if (/PASSWORD_LOGIN_DISABLED|OPERATION_NOT_ALLOWED|CONFIGURATION_NOT_FOUND/.test(am)) return 'تسجيل الدخول غير مفعّل: ارجع للخطوة 4 وفعّل Email/Password ثم احفظ';
+  } catch (e) { return 'تعذّر الفحص، تأكد من الاتصال بالإنترنت ثم أعد المحاولة'; }
+  return '';
+}
 A.nsGen = async () => {
   const name = (val('nsname') || '').trim();
   const txt = (document.getElementById('nscfg')?.value || '');
@@ -1573,11 +1595,15 @@ A.nsGen = async () => {
   const cfg = { apiKey: pick('apiKey'), authDomain: pick('authDomain'), projectId: pick('projectId'), storageBucket: pick('storageBucket'), messagingSenderId: pick('messagingSenderId'), appId: pick('appId') };
   const miss = Object.keys(cfg).filter(k => !cfg[k]);
   if (miss.length) return toast('الإعدادات ناقصة: ' + miss.join('، ') + ' — تأكد من لصق البلوك كاملاً', 'bad');
-  const btn = document.getElementById('nsBtn'); if (btn) btn.disabled = true;
+  const btn = document.getElementById('nsBtn'); if (btn) { btn.disabled = true; btn.dataset.t = btn.innerHTML; btn.innerHTML = 'جارٍ فحص قاعدة البيانات…'; }
+  const bad = await checkSchoolCfg(cfg);
+  if (btn) btn.innerHTML = btn.dataset.t;
+  if (bad) { if (btn) btn.disabled = false; return openModal('يلزم إكمال خطوة', `<p style="margin-top:0;line-height:1.9">${esc(bad)}</p><button class="btn pri block" onclick="A.closeModal()">حسناً</button>`); }
   try {
     const code = await genSchoolCode();
     await centerSet('schools', code, { cfg, name, at: Date.now() });
     try { localStorage.setItem('tk_cfg_' + code, JSON.stringify(cfg)); } catch (e) {}
+    LS.set('tk_name_' + code, name);
     A._nsLink = appBase() + '?s=' + code; A._nsCode = code;
     const out = document.getElementById('nsOut');
     out.innerHTML = `<div class="card" style="margin-top:12px">
@@ -1610,7 +1636,7 @@ async function boot() {
   if (new URLSearchParams(location.search).get('new') === '1') return VIEWS.newschool();
   if (NEUTRAL_START) return VIEWS.landing();
   if (!FIREBASE_CONFIG && PENDING_SCHOOL) {
-    try { const rec = await centerGet('schools', PENDING_SCHOOL); if (rec && rec.cfg && rec.cfg.apiKey && !rec.deleted) { FIREBASE_CONFIG = rec.cfg; saveSchoolCfg(PENDING_SCHOOL, rec.cfg); } } catch (e) {}
+    try { const rec = await centerGet('schools', PENDING_SCHOOL); if (rec && rec.cfg && rec.cfg.apiKey && !rec.deleted) { FIREBASE_CONFIG = rec.cfg; saveSchoolCfg(PENDING_SCHOOL, rec.cfg); if (rec.name) LS.set('tk_name_' + PENDING_SCHOOL, rec.name); } } catch (e) {}
     if (!FIREBASE_CONFIG) { VIEWS.landing(); return toast('تعذّر العثور على المدرسة. تأكد من الرمز والاتصال بالإنترنت', 'bad'); }
   }
   if (!FIREBASE_CONFIG) { FIREBASE_CONFIG = SCHOOLS[DEFAULT_SCHOOL] || null; try { localStorage.setItem('tk_school', DEFAULT_SCHOOL); } catch (e) {} }
@@ -3545,7 +3571,7 @@ A.saveSchool = () => busy('#ssB', async () => {
   if (pu && !/^https:\/\/[a-z0-9.-]+(\/[\w.\/-]*)?$/i.test(pu)) return toast('يجب أن يبدأ رابط خدمة الإشعارات بـ https://', 'bad');
   const ak = S.school.apkUrl || '';
   if (ak && !/^https:\/\/\S+$/i.test(ak)) return toast('يجب أن يبدأ رابط تحميل التطبيق بـ https://', 'bad');
-  const patch = { name: val('ssN') || APP_NAME, year: val('ssY'), fb, pushUrl: pu, apkUrl: ak, dateFmt: val('ssD') === 'names' ? 'names' : 'num', absenceLimit: Math.max(1, +toEn(val('ssA')) || 10), passMark: Math.max(1, +toEn(val('ssP')) || 50), exams: [...new Set(val('ssE').split('\n').map(safeKey).filter(Boolean))] };
+  const patch = { name: val('ssN') || schoolName(), year: val('ssY'), fb, pushUrl: pu, apkUrl: ak, dateFmt: val('ssD') === 'names' ? 'names' : 'num', absenceLimit: Math.max(1, +toEn(val('ssA')) || 10), passMark: Math.max(1, +toEn(val('ssP')) || 50), exams: [...new Set(val('ssE').split('\n').map(safeKey).filter(Boolean))] };
   await DB.update('config', 'school', patch); Object.assign(S.school, patch); await log('تعديل إعدادات المدرسة', ''); toast('تم حفظ الإعدادات', 'ok'); refresh();
 });
 A.resetLogo = () => busy(null, async () => {
@@ -3608,6 +3634,7 @@ A.lgSave = () => busy('#lgB', async () => {
   let logo = c.toDataURL('image/webp', .9);
   if (!logo.startsWith('data:image/webp')) logo = c.toDataURL('image/png');
   if (logo.length > 300000) logo = c.toDataURL('image/webp', .7);
+  if (S.lgSetup && !S.school?.adminUid) { S.lgSetup = false; S.setupLogo = logo; const pv = $('#setLogoPv img'); if (pv) pv.src = logo; A.closeModal(); return toast('تم اختيار الشعار', 'ok'); }
   await DB.update('config', 'school', { logo }); S.school.logo = logo;
   await log('تغيير شعار المدرسة', ''); A.closeModal(); toast('تم حفظ الشعار', 'ok'); refresh();
 });
