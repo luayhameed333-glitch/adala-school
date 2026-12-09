@@ -1379,8 +1379,11 @@ A.doSetup = () => busy('#setupBtn', async () => {
   if (p.length < 6) return toast('يجب ألا تقل كلمة السر عن 6 أحرف', 'bad');
   if (p !== p2) return toast('كلمتا السر غير متطابقتين', 'bad');
   if (await DB.get('config', 'school').catch(() => null)) { toast('التطبيق مجهّز مسبقاً', 'bad'); return go('login', 'admin'); }
-  const id = await AU.createSelf(u, p);
-  await DB.set('config', 'school', { name, year, adminUid: id, exams: DEFAULT_EXAMS, absenceLimit: 10, passMark: 50, requireApproval: false, fb: '', created: now() });
+  let id;
+  try { id = await AU.createSelf(u, p); }
+  catch (e) { if (!/email-already-in-use/.test(e?.code || '')) throw e; id = await AU.login(u, p); } // محاولة سابقة أنشأت الحساب ولم تكمل
+  try { await DB.set('config', 'school', { name, year, adminUid: id, exams: DEFAULT_EXAMS, absenceLimit: 10, passMark: 50, requireApproval: false, fb: '', created: now() }); }
+  catch (e) { if (/not-found/.test(e?.code || e?.message || '')) { toast('قاعدة البيانات (Firestore) غير مفعّلة في مشروع Firebase لهذه المدرسة. فعّلها باسم (default) ثم أعد المحاولة', 'bad'); return; } throw e; }
   await DB.set('staff', id, { name: an, username: u.toLowerCase(), role: 'admin', perms: { all: true }, assign: [], active: true, at: now() });
   await seedTemplates();
   await loadSchool(); await loadMe(); await log('تجهيز التطبيق', name);
