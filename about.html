@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>منصة تكامل التربوية — Takamul Educational Platform</title>
+<meta name="description" content="منصة تكامل التربوية: تواصل آمن ومجاني بين المدرسة وأولياء الأمور. Takamul is a free school-to-parent communication platform.">
+<meta name="theme-color" content="#242b57">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root { --pri:#2f3a8f; --navy:#242b57; --gold:#c9a227; --cream:#fbf7ec; --soft:#eef0fa; --line:#e3e5ef; --text:#1d2140; --muted:#6b7090; }
+  @media (prefers-color-scheme: dark) { :root { --cream:#14172b; --soft:#1e2240; --line:#2c3157; --text:#eef0fa; --muted:#a5aac8; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; background:var(--cream); color:var(--text); line-height:1.8; }
+  header { background:var(--navy); color:#fff; padding:26px 16px 22px; text-align:center; }
+  header img { width:84px; height:84px; border-radius:20px; background:#fff; }
+  header h1 { margin:8px 0 2px; font-size:24px; }
+  header p { margin:0; color:#d9dcf2; font-size:14px; }
+  main { max-width:640px; margin:0 auto; padding:14px; }
+  .card { background:var(--soft); border:1px solid var(--line); border-radius:16px; padding:16px; margin-top:12px; }
+  h2 { font-size:18px; margin:0 0 8px; }
+  ul { margin:0; padding-inline-start:20px; }
+  .btn { display:block; text-align:center; border-radius:12px; padding:13px; font-size:16px; font-weight:700; margin-top:10px; text-decoration:none; }
+  .pri { background:var(--pri); color:#fff; }
+  .gold { background:var(--gold); color:#1d2140; }
+  .en { direction:ltr; text-align:left; }
+  .muted { color:var(--muted); font-size:13px; }
+  footer { text-align:center; font-size:13px; color:var(--muted); padding:20px 12px 30px; }
+  footer a { color:var(--pri); }
+</style>
+</head>
+<body>
+<header>
+  <img src="icon-192.png" alt="شعار منصة تكامل التربوية">
+  <h1>منصة تكامل التربوية</h1>
+  <p>Takamul Educational Platform</p>
+  <p>نحو تواصل تربوي فاعل ومتكامل بين المدرسة والأسرة</p>
+</header>
+<main>
+  <div class="card">
+    <h2>ما هي منصة تكامل التربوية؟</h2>
+    <p style="margin-top:0">منصة مجانية تربط المدارس الحكومية بأولياء أمور الطلبة، بدلاً من مجموعات الواتساب. تصل لولي الأمر بشكل خاص وآمن:</p>
+    <ul>
+      <li>درجات ابنه في الامتحانات الشهرية والفصلية.</li>
+      <li>الغيابات والسلوك والملاحظات.</li>
+      <li>الاستدعاءات والتبليغات والإعلانات المدرسية.</li>
+      <li>التواصل مع المرشد التربوي وإدارة المدرسة.</li>
+    </ul>
+    <p>كل مدرسة لها قاعدة بيانات خاصة بها داخل حساب Google الخاص بالمدرسة نفسها، ولا يطّلع عليها غيرها.</p>
+    <a class="btn pri" href="./">فتح التطبيق</a>
+    <a class="btn gold" href="setup.html">إنشاء مدرسة جديدة بحساب Google</a>
+  </div>
+
+  <div class="card">
+    <h2>لماذا تطلب المنصة الدخول بحساب Google؟</h2>
+    <p style="margin:0">عند إنشاء مدرسة جديدة، يضغط مدير المدرسة زر «إنشاء مدرستي بحساب Google» ويوافق. تستعمل المنصة هذا الإذن مرة واحدة فقط، داخل متصفح المدير، لإنشاء مشروع Firebase جديد باسم المدرسة في حسابه وتجهيزه (قاعدة البيانات وقواعد الحماية وتسجيل الدخول). لا تقرأ المنصة البريد أو الملفات، ولا تحفظ إذن الدخول. التفاصيل في <a href="privacy.html">سياسة الخصوصية</a>.</p>
+  </div>
+
+  <div class="card en" dir="ltr">
+    <h2>About Takamul Educational Platform</h2>
+    <p style="margin-top:0">Takamul (منصة تكامل التربوية) is a free school-to-parent communication platform used by public schools in Al-Muthanna, Iraq. Parents privately receive their child's grades, absences, behaviour notes, summons and school announcements, and can message the school counselor.</p>
+    <p>Each school keeps its data in its own Firebase project inside the school's own Google account. When a principal taps "Create my school with Google", the page asks for the Google Cloud permission once, and uses it only inside the principal's browser to create and configure that Firebase project (Cloud project, Firestore database, security rules, web app and email sign-in). The access token is never stored or sent to our servers, and we never read email, Drive or any other user data.</p>
+    <p class="muted">Developer: Luay Hameed Hamood Al-Yasiri, teacher at Al-Adala Secondary School for Boys, Al-Muthanna, Iraq.</p>
+  </div>
+</main>
+<footer>
+  <div><a href="privacy.html">سياسة الخصوصية · Privacy Policy</a> · <a href="setup.html">إنشاء مدرسة · Create a school</a> · <a href="./">فتح التطبيق · Open the app</a></div>
+  <div>© 2026 لؤي حميد حمود الياسري</div>
+</footer>
+</body>
+</html>
