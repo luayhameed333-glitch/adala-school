@@ -38,6 +38,8 @@
   .msg { padding:12px; border-radius:12px; margin-top:12px; font-size:14px; }
   .msg.bad { background:#fdecea; color:#7d1f16; }
   .msg.ok { background:#e8f6ee; color:#14532d; }
+  .msg.wait { background:#fff6e0; color:#6b4a00; }
+  .raw { font-size:11px; color:var(--muted); margin-top:8px; word-break:break-all; font-family:monospace; text-align:left; }
   .code { font-size:34px; font-weight:800; letter-spacing:4px; text-align:center; color:var(--pri); background:#fff; padding:12px; border-radius:12px; }
   .link { direction:ltr; word-break:break-all; background:#fff; color:#1d2140; padding:10px; border-radius:10px; font-size:13px; }
   details { margin-top:8px; font-size:12px; color:var(--muted); }
@@ -168,19 +170,32 @@ async function waitOp(base, op, maxMs = 240000) {
   }
   throw new ApiError(504, { error: { message: 'timeout' } }, base);
 }
-// إعادة المحاولة للأخطاء المؤقتة (المشروع الجديد يحتاج ثواني حتى ينتشر عند جوجل)
-async function retry(fn, tries = 6, wait = 5000) {
-  let last;
-  for (let i = 0; i < tries; i++) {
-    try { return await fn(); }
+// إعادة المحاولة للأخطاء المؤقتة: المشروع الجديد يحتاج وقت (أحياناً دقيقتين أو أكثر) حتى تتفعّل خدماته عند جوجل
+function isTemp(e) {
+  if (!e || e.fatal || e.status === 401) return false;
+  if (e.network) return true;
+  if ([404, 409, 429, 500, 502, 503, 504].includes(e.status)) return true;
+  if (e.status === 403) {
+    const m = String(e.message || '');
+    if (/Tos|terms of service/i.test(m)) return false; // شروط Firebase: يحتاج المدير يوافق بنفسه
+    if (/tkamul-center|1037696234482/.test(m)) return false; // خدمة غير مفعّلة على مشروع المنصة نفسه
+    return true; // بعد إنشاء المشروع: 403 غالباً معناه الخدمة بعدها تتفعّل
+  }
+  return false;
+}
+// سطر الانتظار الظاهر للمدير أثناء إعادة المحاولة
+function waitNote(t) { const el = $('waitnote'); if (el) { el.textContent = t || ''; el.style.display = t ? '' : 'none'; } }
+async function retry(fn, maxMs = 180000) {
+  const t0 = Date.now(); let i = 0, wait = 5000;
+  for (;;) {
+    try { const r = await fn(); waitNote(''); return r; }
     catch (e) {
-      last = e;
-      const temp = e.network || [404, 409, 429, 500, 502, 503, 504].includes(e.status) || (e.status === 403 && /not been used|disabled|propagat|permission/i.test(e.message) && !/Tos|terms/i.test(e.message));
-      if (!temp || e.status === 401 || e.fatal) throw e;
-      await sleep(wait);
+      if (!isTemp(e) || Date.now() - t0 + wait > maxMs) { waitNote(''); throw e; }
+      i++;
+      if (e.status === 403 || i >= 2) waitNote(`ننتظر جوجل يفعّل الخدمة على المشروع الجديد، وهذا طبيعي في المشاريع الجديدة وقد يأخذ دقيقتين أو ثلاث. لا تغلق الصفحة… (المحاولة ${i + 1})`);
+      await sleep(wait); wait = Math.min(wait + 2500, 12000);
     }
   }
-  throw last;
 }
 const randId = () => { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; let s = ''; const b = crypto.getRandomValues(new Uint8Array(6)); for (const x of b) s += a[x % a.length]; return 'tkamul-' + s; };
 
@@ -237,7 +252,7 @@ const RUN = {
         const op = await api('POST', `https://firestore.googleapis.com/v1/projects/${st.projectId}/databases?databaseId=%28default%29`, { locationId: LOCATION, type: 'FIRESTORE_NATIVE' });
         await waitOp('https://firestore.googleapis.com/v1/', op);
       } catch (e) { if (e.status === 409 || /already exists/i.test(e.message)) return; throw e; }
-    }, 8, 6000);
+    }, 240000);
   },
   async rules(st) {
     const p = st.projectId, base = `https://firebaserules.googleapis.com/v1/projects/${p}`;
@@ -261,6 +276,7 @@ const RUN = {
       saveSt(st);
     }
     const c = await retry(() => api('GET', `${base}projects/${p}/webApps/${st.appId}/config`));
+    if (!c.messagingSenderId) { try { const pr = await api('GET', 'https://cloudresourcemanager.googleapis.com/v3/projects/' + p); c.messagingSenderId = String(pr.name || '').split('/')[1] || ''; } catch (e) {} }
     st.cfg = { apiKey: c.apiKey, authDomain: c.authDomain || `${p}.firebaseapp.com`, projectId: c.projectId || p, storageBucket: c.storageBucket || `${p}.firebasestorage.app`, messagingSenderId: c.messagingSenderId, appId: c.appId || st.appId };
     if (!st.cfg.apiKey) throw new ApiError(500, { error: { message: 'web app config has no apiKey yet' } }, 'config');
     saveSt(st);
@@ -278,7 +294,7 @@ const RUN = {
     } catch (e) { if (e.status === 401) throw e; st.authErr1 = e.message; }
     // الطريقة الثانية: إعدادات Identity Toolkit مباشرة
     try {
-      await retry(() => api('PATCH', `https://identitytoolkit.googleapis.com/admin/v2/projects/${st.projectId}/config?updateMask=signIn.email.enabled,signIn.email.passwordRequired`, { signIn: { email: { enabled: true, passwordRequired: true } } }), 3, 4000);
+      await retry(() => api('PATCH', `https://identitytoolkit.googleapis.com/admin/v2/projects/${st.projectId}/config?updateMask=signIn.email.enabled,signIn.email.passwordRequired`, { signIn: { email: { enabled: true, passwordRequired: true } } }), 30000);
       return;
     } catch (e) { if (e.status === 401) throw e; st.authErr2 = e.message; }
     // إذا ما نجحت الطريقتين: تبقى خطوة وحدة يسويها المدير بضغطة
@@ -297,26 +313,41 @@ const RUN = {
   },
   async register(st) {
     if (st.code) return;
+    // نفس طريقة معالج التطبيق اليدوي بالضبط (genSchoolCode + centerSet)، حتى تقبلها قواعد المشروع المركزي
+    const cfg = {};
+    for (const k of ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId']) cfg[k] = String(st.cfg?.[k] || '');
     const [appM, fs, au] = await Promise.all([import(FB_SDK + 'firebase-app.js'), import(FB_SDK + 'firebase-firestore.js'), import(FB_SDK + 'firebase-auth.js')]);
     const a = appM.getApps().find(x => x.name === 'center') || appM.initializeApp(CENTER_CONFIG, 'center');
     const db = fs.getFirestore(a);
-    try { await au.signInAnonymously(au.getAuth(a)); } catch (e) {}
-    const ref = fs.doc(db, 'meta', 'counter');
-    const code = await fs.runTransaction(db, async tx => {
-      const snap = await tx.get(ref);
-      let n = snap.exists() ? (snap.data().n || 1) : 1;
-      for (let k = 0; k < 50; k++) {
-        n++;
-        if (SCHOOL_ALIAS[String(n)]) continue;
-        const ex = await tx.get(fs.doc(db, 'schools', String(n)));
-        if (!ex.exists()) break;
+    let anonErr = '';
+    try { const auth = au.getAuth(a); if (!auth.currentUser) await au.signInAnonymously(auth); } catch (e) { anonErr = 'anon: ' + (e?.code || e?.message || e); }
+    try {
+      // الرقم يُحجز مرة وحدة: إذا فشل الحفظ بعد الحجز، نعيد المحاولة بنفس الرقم ولا نستهلك رقماً جديداً
+      let code = st.regCode;
+      if (!code) {
+        const ref = fs.doc(db, 'meta', 'counter');
+        code = await fs.runTransaction(db, async tx => {
+          const snap = await tx.get(ref);
+          let n = snap.exists() ? (snap.data().n || 1) : 1;
+          for (let k = 0; k < 50; k++) {
+            n++;
+            if (SCHOOL_ALIAS[String(n)]) continue;
+            const ex = await tx.get(fs.doc(db, 'schools', String(n)));
+            if (!ex.exists()) break;
+          }
+          tx.set(ref, { n, at: Date.now() });
+          return String(n);
+        });
+        st.regCode = code; saveSt(st);
       }
-      tx.set(ref, { n, at: Date.now() });
-      return String(n);
-    });
-    await fs.setDoc(fs.doc(db, 'schools', code), { cfg: st.cfg, name: st.name, at: Date.now(), auto: true }, { merge: true });
-    st.code = code; saveSt(st);
-    try { localStorage.setItem('tk_cfg_' + code, JSON.stringify(st.cfg)); localStorage.setItem('tk_name_' + code, JSON.stringify(st.name)); } catch (e) {}
+      await fs.setDoc(fs.doc(db, 'schools', code), { cfg, name: st.name, at: Date.now() }, { merge: true });
+      st.code = code; saveSt(st);
+      try { localStorage.setItem('tk_cfg_' + code, JSON.stringify(cfg)); localStorage.setItem('tk_name_' + code, JSON.stringify(st.name)); } catch (e) {}
+    } catch (e) {
+      const er = new Error((e?.code ? e.code + ': ' : '') + (e?.message || e) + (anonErr ? ' | ' + anonErr : ''));
+      er.fbCode = e?.code || ''; er.center = true;
+      throw er;
+    }
   }
 };
 
@@ -338,15 +369,18 @@ async function checkCfg(cfg) {
 }
 
 // ترجمة أخطاء جوجل لكلام واضح للمدير
-function explain(e) {
+function explain(e, step) {
   const m = String(e?.message || ''), s = e?.status;
   if (e?.network) return { t: 'انقطع الاتصال بالإنترنت. تأكد من الاتصال واضغط «إكمال».' };
+  if (e?.center && /unavailable|network|offline/i.test(e.fbCode + m)) return { t: 'قاعدة بيانات مدرستك جاهزة، وباقي فقط تسجيلها على المنصة، لكن الاتصال ضعيف. تأكد من الإنترنت واضغط «إكمال»، والعمل يكمل من هذه الخطوة فقط.' };
+  if (e?.center) return { t: 'قاعدة بيانات مدرستك جاهزة في حسابك، وباقي فقط تسجيلها على المنصة، والمنصة رفضت التسجيل. اضغط «إكمال» مرة ثانية، والعمل يكمل من هذه الخطوة فقط. إذا تكرر الخطأ، صوّر هذه الشاشة وأرسلها لمطوّر المنصة.' };
   if (s === 401) return { t: 'انتهت جلسة الدخول بحساب Google. اضغط «إكمال» وسجّل دخول مرة ثانية، والعمل يكمل من نفس الخطوة.', relogin: true };
   if (/Tos|terms of service|accept/i.test(m)) return { t: 'حسابك يحتاج يوافق على شروط Firebase مرة وحدة: اضغط «فتح Firebase»، وإذا طلعت لك الشروط علّم على الموافقة واضغط Continue، ثم ارجع واضغط «إكمال».', tos: true };
   if (/quota|exceeded|limit/i.test(m) && /project/i.test(m)) return { t: 'حساب Google هذا وصل الحد الأعلى لعدد المشاريع. استعمل حساب Gmail آخر للمدرسة، أو احذف مشروعاً قديماً لا تحتاجه.' };
   if (s === 403 && /has not been used|disabled|SERVICE_DISABLED/i.test(m) && /tkamul-center|1037696234482/.test(m)) return { t: 'خدمة مطلوبة غير مفعّلة على المنصة بعد. أبلغ مطوّر المنصة.' };
-  if (s === 403) return { t: 'جوجل رفض هذه الخطوة لهذا الحساب. تأكد أنك اخترت حساب Gmail شخصياً للمدرسة (وليس حساب مؤسسة يمنع إنشاء المشاريع)، ثم اضغط «إكمال».' };
-  return { t: 'حدث خطأ أثناء هذه الخطوة. اضغط «إكمال» للمحاولة مرة ثانية.' };
+  if (s === 403 && step === 'project') return { t: 'جوجل رفض إنشاء المشروع لهذا الحساب. تأكد أنك اخترت حساب Gmail شخصياً للمدرسة (وليس حساب مؤسسة يمنع إنشاء المشاريع)، ثم اضغط «إكمال».' };
+  if (s === 403) return { t: 'تم إنشاء مشروع المدرسة في حسابك، لكن جوجل ما زال يشغّل هذه الخدمة على المشروع الجديد، وهذا يحدث عادة في الدقائق الأولى بعد إنشائه. انتظر دقيقة ثم اضغط «إكمال»، والعمل يكمل من نفس هذه الخطوة دون إعادة الخطوات التي تمت. إذا تكرر الخطأ، صوّر هذه الشاشة وأرسلها لمطوّر المنصة.' };
+  return { t: 'حدث خطأ أثناء هذه الخطوة. اضغط «إكمال» للمحاولة مرة ثانية، والعمل يكمل من نفس الخطوة دون إعادة الخطوات التي تمت. إذا تكرر الخطأ، صوّر هذه الشاشة وأرسلها لمطوّر المنصة.' };
 }
 
 // ================= الواجهة =================
@@ -371,7 +405,7 @@ function viewStart(err) {
     const name = ($('nm').value || '').trim();
     if (name.length < 3) { $('nm').focus(); return viewStart('اكتب اسم المدرسة أولاً'); }
     const s = loadSt();
-    if (s.code) { s.code = ''; s.projectId = ''; s.appId = ''; s.cfg = null; s.done = []; }
+    if (s.code) { s.code = ''; s.regCode = ''; s.projectId = ''; s.appId = ''; s.cfg = null; s.done = []; }
     s.name = name; saveSt(s);
     login();
   };
@@ -391,7 +425,7 @@ function renderSteps(st, cur, bad) {
   }).join('')}</ol>`;
 }
 function viewRun(st, cur, extra = '', bad = false) {
-  $('main').innerHTML = `<div class="card"><h2>جارِ إنشاء «${esc(st.name)}»</h2><p class="muted" style="margin:0">لا تغلق الصفحة. يستغرق الأمر دقيقة إلى ثلاث دقائق.</p>${renderSteps(st, cur, bad)}${extra}</div>`;
+  $('main').innerHTML = `<div class="card"><h2>جارِ إنشاء «${esc(st.name)}»</h2><p class="muted" style="margin:0">لا تغلق الصفحة. يستغرق الأمر دقيقة إلى ثلاث دقائق.</p>${renderSteps(st, cur, bad)}<div id="waitnote" class="msg wait" style="display:none"></div>${extra}</div>`;
 }
 function viewAuthStep(st) {
   const url = `https://console.firebase.google.com/project/${st.projectId}/authentication/providers`;
@@ -416,11 +450,11 @@ function viewDone(st) {
   $('cp').onclick = async () => { try { await navigator.clipboard.writeText(link); $('cp').textContent = 'تم النسخ ✓'; } catch (e) {} };
 }
 function viewError(st, cur, e) {
-  const x = explain(e);
+  const x = explain(e, cur);
   viewRun(st, cur, `<div class="msg bad">${esc(x.t)}</div>
     ${x.tos ? '<a class="btn gold" href="https://console.firebase.google.com/" target="_blank" rel="noopener">فتح Firebase</a>' : ''}
     <button class="btn pri" id="again">إكمال</button>
-    <details><summary>تفاصيل للمطوّر</summary><pre>${esc((cur || '') + ' | ' + (e?.status || '') + ' | ' + (e?.message || e) + (e?.reason ? ' | ' + e.reason : '') + (st.projectId ? ' | ' + st.projectId : ''))}</pre></details>`, true);
+    <div class="raw" dir="ltr">${esc('Google: ' + (cur || '') + ' | ' + (e?.status || '') + ' | ' + (e?.message || e) + (e?.reason ? ' | ' + e.reason : '') + (st.projectId ? ' | ' + st.projectId : ''))}</div>`, true);
   $('again').onclick = () => { if (x.relogin || !TOKEN) login(); else runAll(); };
 }
 
