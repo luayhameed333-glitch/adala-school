@@ -1546,7 +1546,13 @@ A.nsRules = async () => { try { await navigator.clipboard.writeText(SCHOOL_RULES
 VIEWS.newschool = () => {
   shell({
     title: 'تهيئة مدرسة جديدة', sub: 'منصة تكامل التربوية', back: false, body: `
-    <div class="card" style="margin-top:8px">
+    <div class="card" style="margin-top:8px;border:2px solid var(--pri)">
+      <h3 style="margin-top:0">${icon('check')}الطريقة السهلة: إنشاء تلقائي بحساب Google</h3>
+      <p class="muted small" style="margin-top:0">اكتب اسم المدرسة، واختر حساب Gmail الخاص بالمدرسة ووافق، والمنصة تنشئ قاعدة البيانات وتجهّزها كاملة بدون أي خطوات في موقع Firebase.</p>
+      <a class="btn pri block" href="${appBase()}setup.html">${icon('plus', 'sm')}إنشاء مدرستي بحساب Google</a>
+      <p class="muted small" style="margin-bottom:0">أو اتبع الخطوات اليدوية بالأسفل.</p>
+    </div>
+    <div class="card" style="margin-top:10px">
       <h3 style="margin-top:0">${icon('info')}قبل التسجيل: جهّز قاعدة بيانات مدرستك</h3>
       <p class="muted small" style="margin-top:0">كل مدرسة لها قاعدة بيانات خاصة ومجانية على Firebase، لا يطّلع عليها أحد غير مدرستها. التجهيز يأخذ حوالي 10 دقائق، ويتم مرة واحدة فقط.</p>
       <div style="margin:4px 0 12px"><b style="font-size:14px">${icon('eye', 'sm')} شاهد الفيديو التوضيحي (3 دقائق)</b>

@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>إنشاء مدرسة جديدة — منصة تكامل التربوية</title>
+<meta name="description" content="منصة تكامل التربوية: تواصل آمن بين المدرسة وأولياء الأمور. إنشاء قاعدة بيانات المدرسة تلقائياً بحساب Google.">
+<meta name="theme-color" content="#242b57">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root { --pri:#2f3a8f; --navy:#242b57; --gold:#c9a227; --cream:#fbf7ec; --soft:#eef0fa; --line:#e3e5ef; --text:#1d2140; --muted:#6b7090; --ok:#1f8a4c; --bad:#c0392b; }
+  @media (prefers-color-scheme: dark) { :root { --cream:#14172b; --soft:#1e2240; --line:#2c3157; --text:#eef0fa; --muted:#a5aac8; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; background:var(--cream); color:var(--text); line-height:1.8; }
+  header { background:var(--navy); color:#fff; padding:22px 16px 18px; text-align:center; }
+  header img { width:72px; height:72px; border-radius:18px; background:#fff; }
+  header h1 { margin:8px 0 2px; font-size:22px; }
+  header p { margin:0; color:#d9dcf2; font-size:13px; }
+  main { max-width:560px; margin:0 auto; padding:14px; }
+  .card { background:var(--soft); border:1px solid var(--line); border-radius:16px; padding:16px; margin-top:12px; }
+  h2 { font-size:17px; margin:0 0 8px; }
+  .muted { color:var(--muted); font-size:13px; }
+  label span { display:block; font-weight:600; margin:8px 0 4px; }
+  input { width:100%; font-size:16px; padding:12px; border-radius:12px; border:1px solid var(--line); background:#fff; color:#1d2140; }
+  .btn { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; border:0; border-radius:12px; padding:14px; font-size:16px; font-weight:700; cursor:pointer; margin-top:12px; text-decoration:none; }
+  .pri { background:var(--pri); color:#fff; }
+  .gold { background:var(--gold); color:#1d2140; }
+  .ghost { background:transparent; color:var(--pri); border:1px solid var(--pri); }
+  .btn:disabled { opacity:.6; }
+  .g { width:20px; height:20px; background:#fff; border-radius:50%; padding:2px; }
+  ol.steps { list-style:none; padding:0; margin:8px 0 0; }
+  ol.steps li { display:flex; gap:10px; align-items:flex-start; padding:9px 0; border-top:1px solid var(--line); }
+  ol.steps li:first-child { border-top:0; }
+  .ic { flex:none; width:26px; height:26px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:14px; background:var(--line); color:var(--muted); }
+  li.run .ic { background:var(--gold); color:#1d2140; }
+  li.ok .ic { background:var(--ok); color:#fff; }
+  li.bad .ic { background:var(--bad); color:#fff; }
+  .msg { padding:12px; border-radius:12px; margin-top:12px; font-size:14px; }
+  .msg.bad { background:#fdecea; color:#7d1f16; }
+  .msg.ok { background:#e8f6ee; color:#14532d; }
+  .code { font-size:34px; font-weight:800; letter-spacing:4px; text-align:center; color:var(--pri); background:#fff; padding:12px; border-radius:12px; }
+  .link { direction:ltr; word-break:break-all; background:#fff; color:#1d2140; padding:10px; border-radius:10px; font-size:13px; }
+  details { margin-top:8px; font-size:12px; color:var(--muted); }
+  details pre { white-space:pre-wrap; direction:ltr; text-align:left; }
+  footer { text-align:center; font-size:12px; color:var(--muted); padding:20px 12px 30px; }
+  footer a { color:var(--pri); }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  li.run .ic span { display:inline-block; animation:spin 1s linear infinite; }
+</style>
+</head>
+<body>
+<header>
+  <img src="icon-192.png" alt="">
+  <h1>منصة تكامل التربوية</h1>
+  <p>نحو تواصل تربوي فاعل ومتكامل بين المدرسة والأسرة</p>
+</header>
+<main id="main"></main>
+<footer>
+  <div>Takamul Educational Platform — school-to-parent communication</div>
+  <div><a href="privacy.html">سياسة الخصوصية · Privacy Policy</a> · <a href="https://luayhameed333-glitch.github.io/adala-school/">فتح التطبيق</a></div>
+  <div>© 2026 لؤي حميد حمود الياسري</div>
+</footer>
+<script>
+'use strict';
+// ================= الإعدادات =================
+// معرّف عميل OAuth من مشروع tkamul-center (Google Auth Platform ← Clients)
+const CLIENT_ID = '1037696234482-6ft7bpjrd8rachdq0p0t1skcn6vmv0cf.apps.googleusercontent.com';
+const SCOPE = 'https://www.googleapis.com/auth/cloud-platform';
+const LOCATION = 'me-central1';
+const CENTER_CONFIG = {
+  apiKey: "AIzaSyD6BdKnPY5KjdDdOtFPv6OrB6gerhSQa7c",
+  authDomain: "tkamul-center.firebaseapp.com",
+  projectId: "tkamul-center",
+  storageBucket: "tkamul-center.firebasestorage.app",
+  messagingSenderId: "1037696234482",
+  appId: "1:1037696234482:web:5ba23cb8a6313cd128f16b"
+};
+const SCHOOL_ALIAS = { '1': 'adala' };
+const FB_SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
+// قواعد حماية قاعدة بيانات المدرسة (نفس قواعد معالج التطبيق)
+const SCHOOL_RULES = `rules_version = '2';
+// قواعد حماية قاعدة بيانات المدرسة — منصة تكامل التربوية
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data; }
+    function staff() { return signedIn() && exists(/databases/$(database)/documents/staff/$(request.auth.uid)) && me().active == true; }
+    function manager() { return staff() && (me().role == 'admin' || me().role == 'supervisor'); }
+    function isAdmin() { return staff() && me().role == 'admin'; }
+
+    // إعدادات المدرسة: الاسم والشعار يظهرون للكل، والتعديل للإدارة
+    match /config/school {
+      allow get: if true;
+      allow create: if signedIn() && request.resource.data.adminUid == request.auth.uid;
+      allow update: if manager() && request.resource.data.adminUid == resource.data.adminUid;
+    }
+    // حسابات المدرسين والمشرفين
+    match /staff/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || staff());
+      allow list: if staff();
+      allow create: if manager() || (signedIn() && uid == request.auth.uid && get(/databases/$(database)/documents/config/school).data.adminUid == request.auth.uid);
+      allow update: if manager() && (resource.data.role != 'admin' || isAdmin());
+      allow delete: if isAdmin() && resource.data.role != 'admin';
+    }
+    match /classes/{id} { allow read: if true; allow write: if manager(); }
+    // الجداول: يشوفها الكل، وترفعها الإدارة
+    match /timetables/{id} { allow read: if true; allow write: if manager(); }
+
+    // ملف الطالب: ينقرأ فقط بمعرفة الكود، ولا أحد يكدر يعرض قائمة الطلاب إلا الكادر
+    match /students/{code} {
+      allow get: if true;
+      allow list: if staff();
+      allow create, delete: if manager();
+      allow update: if staff() || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['parent']);
+    }
+    match /announcements/{id} {
+      allow read: if true;
+      allow create: if staff() && request.resource.data.by == request.auth.uid;
+      allow update, delete: if manager() || (staff() && resource.data.by == request.auth.uid);
+    }
+    match /summons/{id} { allow read, write: if manager(); }
+    match /summonsReq/{id} { allow read, create: if staff(); allow update, delete: if manager(); }
+    match /templates/{id} { allow read: if staff(); allow write: if manager(); }
+    match /alerts/{id} { allow read: if manager(); allow write: if staff(); }
+    match /pending/{id} { allow read, create: if staff(); allow update, delete: if manager(); }
+    match /log/{id} { allow create: if staff(); allow read, delete: if manager(); }
+  }
+}
+`;
+
+// ================= أدوات =================
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// رابط التطبيق ثابت، حتى لو انتقلت هذه الصفحة لنطاق آخر لاحقاً (لتوثيق جوجل)
+const APP_URL = 'https://luayhameed333-glitch.github.io/adala-school/';
+const appBase = () => APP_URL;
+const SELF = () => location.origin + location.pathname;
+const ST_KEY = 'tk_setup';
+const loadSt = () => { try { return JSON.parse(localStorage.getItem(ST_KEY) || 'null') || {}; } catch (e) { return {}; } };
+const saveSt = s => { try { localStorage.setItem(ST_KEY, JSON.stringify(s)); } catch (e) {} };
+let TOKEN = '';
+
+class ApiError extends Error {
+  constructor(status, body, url) {
+    const m = body?.error?.message || ('HTTP ' + status);
+    super(m); this.status = status; this.body = body; this.url = url;
+    this.reason = (body?.error?.details || []).map(d => d.reason).filter(Boolean).join(',');
+  }
+}
+async function api(method, url, body) {
+  let r;
+  try {
+    r = await fetch(url, { method, headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch (e) { const er = new ApiError(0, { error: { message: 'network' } }, url); er.network = true; throw er; }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new ApiError(r.status, j, url);
+  return j;
+}
+// انتظار عملية طويلة من خدمات جوجل حتى تكتمل
+async function waitOp(base, op, maxMs = 240000) {
+  if (!op || op.done) { if (op?.error) throw new ApiError(500, { error: op.error }, base); return op?.response || op; }
+  const t0 = Date.now(); let d = 1500;
+  while (Date.now() - t0 < maxMs) {
+    await sleep(d); d = Math.min(d * 1.5, 6000);
+    const o = await api('GET', base + op.name);
+    if (o.done) { if (o.error) throw new ApiError(500, { error: o.error }, base); return o.response || {}; }
+  }
+  throw new ApiError(504, { error: { message: 'timeout' } }, base);
+}
+// إعادة المحاولة للأخطاء المؤقتة (المشروع الجديد يحتاج ثواني حتى ينتشر عند جوجل)
+async function retry(fn, tries = 6, wait = 5000) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try { return await fn(); }
+    catch (e) {
+      last = e;
+      const temp = e.network || [404, 409, 429, 500, 502, 503, 504].includes(e.status) || (e.status === 403 && /not been used|disabled|propagat|permission/i.test(e.message) && !/Tos|terms/i.test(e.message));
+      if (!temp || e.status === 401 || e.fatal) throw e;
+      await sleep(wait);
+    }
+  }
+  throw last;
+}
+const randId = () => { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; let s = ''; const b = crypto.getRandomValues(new Uint8Array(6)); for (const x of b) s += a[x % a.length]; return 'tkamul-' + s; };
+
+// ================= خطوات الإنشاء =================
+const STEPS = [
+  ['project', 'إنشاء مشروع خاص بالمدرسة في حسابك'],
+  ['firebase', 'تفعيل Firebase على المشروع'],
+  ['apis', 'تشغيل خدمات قاعدة البيانات وتسجيل الدخول'],
+  ['db', 'إنشاء قاعدة البيانات'],
+  ['rules', 'نشر قواعد الحماية'],
+  ['app', 'تجهيز إعدادات الاتصال'],
+  ['auth', 'تفعيل حسابات الإدارة والمدرسين'],
+  ['check', 'فحص كل شيء'],
+  ['register', 'تسجيل المدرسة على المنصة']
+];
+
+const RUN = {
+  async project(st) {
+    for (let i = 0; i < 4; i++) {
+      const id = st.projectId || randId();
+      try {
+        const op = await api('POST', 'https://cloudresourcemanager.googleapis.com/v3/projects', { projectId: id, displayName: 'Takamul ' + id.slice(-6) });
+        st.projectId = id; saveSt(st);
+        await waitOp('https://cloudresourcemanager.googleapis.com/v3/', op);
+        return;
+      } catch (e) {
+        if (e.status === 409 && st.projectId === id) { // المشروع موجود: إذا هو من محاولة سابقة بنفس الحساب نكمل عليه
+          try { await api('GET', 'https://cloudresourcemanager.googleapis.com/v3/projects/' + id); return; } catch (e2) { st.projectId = ''; saveSt(st); continue; }
+        }
+        if (e.status === 409) { st.projectId = ''; continue; }
+        throw e;
+      }
+    }
+    throw new ApiError(409, { error: { message: 'could not pick a free project id' } }, 'project');
+  },
+  async firebase(st) {
+    try { await api('GET', `https://firebase.googleapis.com/v1beta1/projects/${st.projectId}`); return; } catch (e) { if (e.status === 401) throw e; }
+    await retry(async () => {
+      try {
+        const op = await api('POST', `https://firebase.googleapis.com/v1beta1/projects/${st.projectId}:addFirebase`, {});
+        await waitOp('https://firebase.googleapis.com/v1beta1/', op);
+      } catch (e) { if (e.status === 409) return; if (/Tos|terms of service/i.test(e.message)) e.fatal = true; throw e; }
+    });
+  },
+  async apis(st) {
+    await retry(async () => {
+      const op = await api('POST', `https://serviceusage.googleapis.com/v1/projects/${st.projectId}/services:batchEnable`, { serviceIds: ['firestore.googleapis.com', 'firebaserules.googleapis.com', 'identitytoolkit.googleapis.com', 'securetoken.googleapis.com'] });
+      await waitOp('https://serviceusage.googleapis.com/v1/', op);
+    });
+  },
+  async db(st) {
+    await retry(async () => {
+      try {
+        const op = await api('POST', `https://firestore.googleapis.com/v1/projects/${st.projectId}/databases?databaseId=%28default%29`, { locationId: LOCATION, type: 'FIRESTORE_NATIVE' });
+        await waitOp('https://firestore.googleapis.com/v1/', op);
+      } catch (e) { if (e.status === 409 || /already exists/i.test(e.message)) return; throw e; }
+    }, 8, 6000);
+  },
+  async rules(st) {
+    const p = st.projectId, base = `https://firebaserules.googleapis.com/v1/projects/${p}`;
+    await retry(async () => {
+      const rs = await api('POST', base + '/rulesets', { source: { files: [{ name: 'firestore.rules', content: SCHOOL_RULES }] } });
+      const rel = { name: `projects/${p}/releases/cloud.firestore`, rulesetName: rs.name };
+      try { await api('POST', base + '/releases', rel); }
+      catch (e) { if (e.status !== 409) throw e; await api('PATCH', base + '/releases/cloud.firestore', { release: rel }); }
+    });
+  },
+  async app(st) {
+    const p = st.projectId, base = 'https://firebase.googleapis.com/v1beta1/';
+    if (!st.appId) {
+      const list = await retry(() => api('GET', `${base}projects/${p}/webApps`));
+      const ex = (list.apps || []).find(a => a.state !== 'DELETED');
+      if (ex) st.appId = ex.appId;
+      else {
+        const res = await retry(async () => { const op = await api('POST', `${base}projects/${p}/webApps`, { displayName: 'Takamul' }); return await waitOp(base, op); });
+        st.appId = res.appId;
+      }
+      saveSt(st);
+    }
+    const c = await retry(() => api('GET', `${base}projects/${p}/webApps/${st.appId}/config`));
+    st.cfg = { apiKey: c.apiKey, authDomain: c.authDomain || `${p}.firebaseapp.com`, projectId: c.projectId || p, storageBucket: c.storageBucket || `${p}.firebasestorage.app`, messagingSenderId: c.messagingSenderId, appId: c.appId || st.appId };
+    if (!st.cfg.apiKey) throw new ApiError(500, { error: { message: 'web app config has no apiKey yet' } }, 'config');
+    saveSt(st);
+  },
+  async auth(st) {
+    st.authManual = false; saveSt(st);
+    // الطريقة الأولى: نفس الطريقة اللي تستعملها أداة Firebase الرسمية لتفعيل الدخول بالإيميل
+    try {
+      const op = await api('POST', 'https://firebase.googleapis.com/v1alpha/firebase:provisionFirebaseApp', {
+        parent: 'projects/' + st.projectId, appNamespace: st.appId, webInput: {},
+        firebaseAuthInput: { emailAuthProviderMode: 'PROVIDER_ENABLED' }
+      });
+      await waitOp('https://firebase.googleapis.com/v1beta1/', op, 180000);
+      return;
+    } catch (e) { if (e.status === 401) throw e; st.authErr1 = e.message; }
+    // الطريقة الثانية: إعدادات Identity Toolkit مباشرة
+    try {
+      await retry(() => api('PATCH', `https://identitytoolkit.googleapis.com/admin/v2/projects/${st.projectId}/config?updateMask=signIn.email.enabled,signIn.email.passwordRequired`, { signIn: { email: { enabled: true, passwordRequired: true } } }), 3, 4000);
+      return;
+    } catch (e) { if (e.status === 401) throw e; st.authErr2 = e.message; }
+    // إذا ما نجحت الطريقتين: تبقى خطوة وحدة يسويها المدير بضغطة
+    st.authManual = true; saveSt(st);
+  },
+  async check(st) {
+    const cfg = st.cfg, t0 = Date.now();
+    let last = '';
+    while (Date.now() - t0 < 150000) {
+      last = await checkCfg(cfg, st.authManual);
+      if (!last) return;
+      if (last === 'AUTH' && st.authManual) { const e = new Error('AUTH'); e.authStep = true; throw e; }
+      await sleep(6000);
+    }
+    const e = new Error(last === 'AUTH' ? 'AUTH' : last); if (last === 'AUTH') e.authStep = true; throw e;
+  },
+  async register(st) {
+    if (st.code) return;
+    const [appM, fs, au] = await Promise.all([import(FB_SDK + 'firebase-app.js'), import(FB_SDK + 'firebase-firestore.js'), import(FB_SDK + 'firebase-auth.js')]);
+    const a = appM.getApps().find(x => x.name === 'center') || appM.initializeApp(CENTER_CONFIG, 'center');
+    const db = fs.getFirestore(a);
+    try { await au.signInAnonymously(au.getAuth(a)); } catch (e) {}
+    const ref = fs.doc(db, 'meta', 'counter');
+    const code = await fs.runTransaction(db, async tx => {
+      const snap = await tx.get(ref);
+      let n = snap.exists() ? (snap.data().n || 1) : 1;
+      for (let k = 0; k < 50; k++) {
+        n++;
+        if (SCHOOL_ALIAS[String(n)]) continue;
+        const ex = await tx.get(fs.doc(db, 'schools', String(n)));
+        if (!ex.exists()) break;
+      }
+      tx.set(ref, { n, at: Date.now() });
+      return String(n);
+    });
+    await fs.setDoc(fs.doc(db, 'schools', code), { cfg: st.cfg, name: st.name, at: Date.now(), auto: true }, { merge: true });
+    st.code = code; saveSt(st);
+    try { localStorage.setItem('tk_cfg_' + code, JSON.stringify(st.cfg)); localStorage.setItem('tk_name_' + code, JSON.stringify(st.name)); } catch (e) {}
+  }
+};
+
+// فحص قاعدة البيانات والقواعد وتسجيل الدخول بنفس طريقة معالج التطبيق
+async function checkCfg(cfg) {
+  let r, j;
+  try { r = await fetch(`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(cfg.projectId)}/databases/(default)/documents/config/school?key=${encodeURIComponent(cfg.apiKey)}`); j = await r.json().catch(() => ({})); }
+  catch (e) { return 'تعذّر الفحص، تأكد من الإنترنت'; }
+  const m = String(j?.error?.message || '');
+  if (r.status === 200) return 'هذه القاعدة مستخدمة مسبقاً';
+  if (r.status !== 404) return 'قاعدة البيانات أو قواعد الحماية لم تجهز بعد (' + r.status + ') ' + m;
+  try {
+    const a = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + encodeURIComponent(cfg.apiKey), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'tkamul-check@tkamul.app', password: 'x-check-0', returnSecureToken: false }) });
+    const am = String((await a.json().catch(() => ({})))?.error?.message || '');
+    if (/PASSWORD_LOGIN_DISABLED|OPERATION_NOT_ALLOWED|CONFIGURATION_NOT_FOUND/.test(am)) return 'AUTH';
+    if (/API key not valid|API_KEY/i.test(am)) return 'مفتاح الاتصال لم يتفعّل بعد';
+  } catch (e) { return 'تعذّر الفحص، تأكد من الإنترنت'; }
+  return '';
+}
+
+// ترجمة أخطاء جوجل لكلام واضح للمدير
+function explain(e) {
+  const m = String(e?.message || ''), s = e?.status;
+  if (e?.network) return { t: 'انقطع الاتصال بالإنترنت. تأكد من الاتصال واضغط «إكمال».' };
+  if (s === 401) return { t: 'انتهت جلسة الدخول بحساب Google. اضغط «إكمال» وسجّل دخول مرة ثانية، والعمل يكمل من نفس الخطوة.', relogin: true };
+  if (/Tos|terms of service|accept/i.test(m)) return { t: 'حسابك يحتاج يوافق على شروط Firebase مرة وحدة: اضغط «فتح Firebase»، وإذا طلعت لك الشروط علّم على الموافقة واضغط Continue، ثم ارجع واضغط «إكمال».', tos: true };
+  if (/quota|exceeded|limit/i.test(m) && /project/i.test(m)) return { t: 'حساب Google هذا وصل الحد الأعلى لعدد المشاريع. استعمل حساب Gmail آخر للمدرسة، أو احذف مشروعاً قديماً لا تحتاجه.' };
+  if (s === 403 && /has not been used|disabled|SERVICE_DISABLED/i.test(m) && /tkamul-center|1037696234482/.test(m)) return { t: 'خدمة مطلوبة غير مفعّلة على المنصة بعد. أبلغ مطوّر المنصة.' };
+  if (s === 403) return { t: 'جوجل رفض هذه الخطوة لهذا الحساب. تأكد أنك اخترت حساب Gmail شخصياً للمدرسة (وليس حساب مؤسسة يمنع إنشاء المشاريع)، ثم اضغط «إكمال».' };
+  return { t: 'حدث خطأ أثناء هذه الخطوة. اضغط «إكمال» للمحاولة مرة ثانية.' };
+}
+
+// ================= الواجهة =================
+function viewStart(err) {
+  const st = loadSt();
+  const resume = st.name && !st.code && st.projectId;
+  $('main').innerHTML = `
+  <div class="card">
+    <h2>إنشاء مدرسة جديدة بضغطة واحدة</h2>
+    <p class="muted" style="margin-top:0">منصة تكامل التربوية تربط المدرسة بأولياء الأمور: الدرجات والغياب والاستدعاءات والتبليغات تصل لولي الأمر بشكل خاص وآمن. كل مدرسة لها قاعدة بيانات مجانية خاصة بها، داخل حساب Google الخاص بالمدرسة نفسها، ولا يطّلع عليها غيرها.</p>
+    <p class="muted">اكتب اسم المدرسة واضغط الزر، واختر حساب Gmail الخاص بالمدرسة ووافق. المنصة تنشئ قاعدة البيانات وتجهّزها كاملة خلال دقيقتين تقريباً، بدون أي خطوات في موقع Firebase.</p>
+    ${CLIENT_ID ? '' : '<div class="msg bad">هذه الصفحة قيد التجهيز، وستعمل قريباً.</div>'}
+    <label><span>اسم المدرسة</span><input id="nm" maxlength="80" placeholder="مثال: ثانوية الزهراء للبنات" value="${esc(st.name || '')}"></label>
+    <button class="btn pri" id="go" ${CLIENT_ID ? '' : 'disabled'}><img class="g" alt="" src="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='%23EA4335' d='M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z'/%3E%3Cpath fill='%234285F4' d='M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z'/%3E%3Cpath fill='%23FBBC05' d='M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.1z'/%3E%3Cpath fill='%2334A853' d='M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.1-13.4-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z'/%3E%3C/svg%3E">${resume ? 'إكمال إنشاء المدرسة' : 'إنشاء مدرستي بحساب Google'}</button>
+    ${err ? `<div class="msg bad">${esc(err)}</div>` : ''}
+  </div>
+  <div class="card">
+    <h2>ماذا تفعل المنصة بحسابك؟</h2>
+    <p class="muted" style="margin:0">تطلب المنصة إذناً لإدارة مشاريع Google Cloud في حسابك، وتستعمله مرة واحدة فقط لإنشاء مشروع Firebase جديد باسم المدرسة وتجهيزه. لا تقرأ المنصة بريدك ولا ملفاتك، ولا تحفظ إذن الدخول، ولا تُرسله لأي جهة غير خدمات Google. يمكنك إلغاء الإذن في أي وقت من صفحة أمان حساب Google. التفاصيل في <a href="privacy.html">سياسة الخصوصية</a>.</p>
+  </div>`;
+  $('go').onclick = () => {
+    const name = ($('nm').value || '').trim();
+    if (name.length < 3) { $('nm').focus(); return viewStart('اكتب اسم المدرسة أولاً'); }
+    const s = loadSt();
+    if (s.code) { s.code = ''; s.projectId = ''; s.appId = ''; s.cfg = null; s.done = []; }
+    s.name = name; saveSt(s);
+    login();
+  };
+}
+function login() {
+  const state = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+  try { sessionStorage.setItem('tk_oauth_state', state); localStorage.setItem('tk_oauth_state', state); } catch (e) {}
+  const q = new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: SELF(), response_type: 'token', scope: SCOPE, include_granted_scopes: 'true', prompt: 'select_account consent', state });
+  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + q.toString();
+}
+function renderSteps(st, cur, bad) {
+  const done = st.done || [];
+  return `<ol class="steps">${STEPS.map(([k, t]) => {
+    const c = (k === cur && bad) ? 'bad' : done.includes(k) ? 'ok' : k === cur ? 'run' : '';
+    const ic = c === 'ok' ? '✓' : c === 'bad' ? '!' : c === 'run' ? '<span>◌</span>' : '•';
+    return `<li class="${c}"><span class="ic">${ic}</span><span>${t}</span></li>`;
+  }).join('')}</ol>`;
+}
+function viewRun(st, cur, extra = '', bad = false) {
+  $('main').innerHTML = `<div class="card"><h2>جارِ إنشاء «${esc(st.name)}»</h2><p class="muted" style="margin:0">لا تغلق الصفحة. يستغرق الأمر دقيقة إلى ثلاث دقائق.</p>${renderSteps(st, cur, bad)}${extra}</div>`;
+}
+function viewAuthStep(st) {
+  const url = `https://console.firebase.google.com/project/${st.projectId}/authentication/providers`;
+  viewRun(st, 'auth', `<div class="msg bad">باقي خطوة وحدة فقط: اضغط «فتح صفحة تسجيل الدخول»، ثم <b>Get started</b> إذا ظهر، واختر <b>Email/Password</b>، وفعّل الخيار الأول <b>Enable</b>، واضغط <b>Save</b>. ثم ارجع هنا واضغط «تحقّق».</div>
+    <a class="btn gold" href="${url}" target="_blank" rel="noopener">فتح صفحة تسجيل الدخول</a>
+    <button class="btn pri" id="again">تحقّق وأكمل</button>`, true);
+  $('again').onclick = () => { const s = loadSt(); s.done = (s.done || []).filter(x => x !== 'check'); if (!s.done.includes('auth')) s.done.push('auth'); saveSt(s); runAll(); };
+}
+function viewDone(st) {
+  const link = appBase() + '?s=' + st.code;
+  $('main').innerHTML = `<div class="card">
+    <h2>تم إنشاء مدرستك ✓</h2>
+    <div class="msg ok">قاعدة بيانات «${esc(st.name)}» جاهزة في حسابك، ومسجّلة على المنصة.</div>
+    <p class="muted" style="margin:12px 0 4px">رمز مدرستك (أعطِه للكادر التدريسي):</p>
+    <div class="code">${esc(st.code)}</div>
+    <p class="muted" style="margin:12px 0 4px">رابط مدرستك:</p>
+    <div class="link">${esc(link)}</div>
+    <button class="btn ghost" id="cp">نسخ الرابط</button>
+    <a class="btn pri" href="${esc(link)}">افتح مدرستي الآن</a>
+    <p class="muted" style="margin-top:12px">الخطوة التالية: «افتح مدرستي الآن» ← «بوابة إدارة المدرسة»، وأنشئ حساب الإدارة واختر الشعار، ثم أضف الطلاب.</p>
+  </div>`;
+  $('cp').onclick = async () => { try { await navigator.clipboard.writeText(link); $('cp').textContent = 'تم النسخ ✓'; } catch (e) {} };
+}
+function viewError(st, cur, e) {
+  const x = explain(e);
+  viewRun(st, cur, `<div class="msg bad">${esc(x.t)}</div>
+    ${x.tos ? '<a class="btn gold" href="https://console.firebase.google.com/" target="_blank" rel="noopener">فتح Firebase</a>' : ''}
+    <button class="btn pri" id="again">إكمال</button>
+    <details><summary>تفاصيل للمطوّر</summary><pre>${esc((cur || '') + ' | ' + (e?.status || '') + ' | ' + (e?.message || e) + (e?.reason ? ' | ' + e.reason : '') + (st.projectId ? ' | ' + st.projectId : ''))}</pre></details>`, true);
+  $('again').onclick = () => { if (x.relogin || !TOKEN) login(); else runAll(); };
+}
+
+async function runAll() {
+  const st = loadSt();
+  st.done = st.done || [];
+  if (st.code) return viewDone(st);
+  for (const [k] of STEPS) {
+    if (st.done.includes(k)) continue;
+    if (k !== 'check' && k !== 'register' && !TOKEN) { viewError(st, k, { status: 401, message: 'no token' }); return; }
+    viewRun(st, k);
+    try { await RUN[k](st); }
+    catch (e) {
+      if (e?.authStep) return viewAuthStep(loadSt());
+      return viewError(loadSt(), k, e);
+    }
+    const s2 = loadSt(); Object.assign(st, s2, { done: [...new Set([...(s2.done || []), ...st.done, k])] }); saveSt(st);
+    if (k === 'auth' && st.authManual) {
+      // نتأكد أولاً: ربما تفعّل فعلاً رغم الخطأ
+      viewRun(st, 'auth');
+      const r = await checkCfg(st.cfg).catch(() => 'AUTH');
+      if (r === 'AUTH') return viewAuthStep(st);
+    }
+  }
+  viewDone(loadSt());
+}
+
+// ================= التشغيل =================
+(function boot() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('access_token') || h.get('error')) {
+    history.replaceState(null, '', location.pathname);
+    let saved = ''; try { saved = sessionStorage.getItem('tk_oauth_state') || localStorage.getItem('tk_oauth_state') || ''; } catch (e) {}
+    if (h.get('error')) return viewStart('لم يكتمل الدخول بحساب Google. اضغط الزر وحاول مرة ثانية، واضغط «سماح» أو «Continue» في صفحة الموافقة.');
+    if (!saved || h.get('state') !== saved) return viewStart('انتهت صلاحية محاولة الدخول. اضغط الزر مرة ثانية.');
+    try { sessionStorage.removeItem('tk_oauth_state'); localStorage.removeItem('tk_oauth_state'); } catch (e) {}
+    if (!String(h.get('scope') || '').includes('cloud-platform')) return viewStart('لم تُمنح الصلاحية المطلوبة. اضغط الزر مرة ثانية، وفي صفحة الموافقة علّم على المربع ثم اضغط «Continue».');
+    TOKEN = h.get('access_token');
+    const st = loadSt();
+    if (!st.name) return viewStart('اكتب اسم المدرسة أولاً');
+    return runAll();
+  }
+  const st = loadSt();
+  if (st.code && new URLSearchParams(location.search).get('last') === '1') return viewDone(st);
+  viewStart();
+})();
+</script>
+</body>
+</html>
