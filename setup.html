@@ -104,8 +104,10 @@ service cloud.firestore {
         && (!('msgs' in c) || (c.msgs is list && c.msgs.size() <= 40))
         && (!('tags' in c) || (c.tags is map && c.tags.keys().hasOnly(['health', 'psych', 'orphF', 'orphM', 'orphB', 'divorce', 'family', 'study', 'other'])));
     }
-    function parentOk(p) {
-      return p is map && p.keys().hasOnly(['seen', 'first', 'last', 'push', 'cs'])
+    // (replies: بيانات قديمة من أول نسخة، تبقى مثل ما هي وما تنكتب)
+    function parentOk(p, old) {
+      return p is map && p.keys().hasOnly(['seen', 'first', 'last', 'push', 'cs', 'replies'])
+        && p.get('replies', null) == old.get('replies', null)
         && numOrNone(p, 'seen') && numOrNone(p, 'first') && numOrNone(p, 'last') && numOrNone(p, 'push')
         && (!('cs' in p) || csOk(p.cs));
     }
@@ -137,7 +139,7 @@ service cloud.firestore {
       allow update: if manager()
         || (staff() && !changed().hasAny(['name', 'cls', 'sec', 'phone', 'status', 'note', 'archive'])
             && (counselor() || !changed().hasAny(['counsel'])))
-        || (changed().hasOnly(['parent']) && parentOk(request.resource.data.parent));
+        || (changed().hasOnly(['parent']) && parentOk(request.resource.data.parent, resource.data.get('parent', {})));
     }
     match /announcements/{id} {
       allow read: if true;
