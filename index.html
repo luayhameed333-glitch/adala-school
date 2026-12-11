@@ -571,11 +571,11 @@ const saveSchoolCfg = (code, cfg) => { try { localStorage.setItem('tk_cfg_' + co
 const SCHOOL_ALIAS = { '1': 'adala' };
 const hasAppTraces = () => { try { for (let i = 0; i < localStorage.length; i++) { if ((localStorage.key(i) || '').startsWith('adala_')) return true; } } catch (e) {} return false; };
 const _school = (() => {
-  let code = '', cfg = null, pending = '', neutral = false;
+  let code = '', cfg = null, pending = '', neutral = false, fromLink = false;
   try {
     const q = new URLSearchParams(location.search);
     const j = q.get('j');
-    if (j) { try { const o = JSON.parse(b64urlDec(j)); if (o && o.code && o.cfg && o.cfg.apiKey) { code = String(o.code).trim(); cfg = o.cfg; saveSchoolCfg(code, cfg); } } catch (e) {} }
+    if (j) { try { const o = JSON.parse(b64urlDec(j)); if (o && o.code && o.cfg && o.cfg.apiKey) { code = String(o.code).trim(); if (SCHOOL_ALIAS[code]) code = SCHOOL_ALIAS[code]; if (SCHOOLS[code]) cfg = SCHOOLS[code]; else { cfg = o.cfg; fromLink = true; } } } catch (e) {} }
     if (!cfg) {
       let s = (q.get('s') || '').trim(); if (SCHOOL_ALIAS[s]) s = SCHOOL_ALIAS[s];
       if (s) {
@@ -594,8 +594,8 @@ const _school = (() => {
     }
   } catch (e) {}
   if (!cfg && !pending && !neutral) { code = DEFAULT_SCHOOL; cfg = SCHOOLS[DEFAULT_SCHOOL] || null; }
-  if (cfg) { try { localStorage.setItem('tk_school', code); } catch (e) {} }
-  return { code, cfg, pending, neutral };
+  if (cfg && !fromLink) { try { localStorage.setItem('tk_school', code); } catch (e) {} }
+  return { code, cfg, pending, neutral, fromLink };
 })();
 const SCHOOL_CODE = _school.code;
 let FIREBASE_CONFIG = _school.cfg;
@@ -966,12 +966,38 @@ if (typeof window !== 'undefined') {
   window.addEventListener('offline', obBadge);
   setInterval(obFlush, 60000);
 }
+// ===== طبقة حماية: تنظيف ما يكتبه ولي الأمر (بدون حساب) قبل عرضه، حتى ما يكدر أحد يدسّ كود بصفحات الإدارة أو المرشد =====
+const CS_KEYS = ['health', 'psych', 'orphF', 'orphM', 'orphB', 'divorce', 'family', 'study', 'other'];
+const numOr = v => (typeof v === 'number' && isFinite(v) ? v : undefined);
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+function cleanParent(p) {
+  if (!isObj(p)) return {};
+  const o = {};
+  for (const k of ['seen', 'first', 'last', 'push']) { const v = numOr(p[k]); if (v !== undefined) o[k] = v; }
+  if (isObj(p.cs)) {
+    const c = {};
+    if (isObj(p.cs.tags)) { c.tags = {}; for (const k of CS_KEYS) { const t = p.cs.tags[k]; if (isObj(t)) c.tags[k] = { d: String(t.d ?? '').slice(0, 500), at: numOr(t.at) ?? 0 }; } }
+    if (Array.isArray(p.cs.msgs)) c.msgs = p.cs.msgs.filter(m => isObj(m) && numOr(m.at) !== undefined).slice(-40).map(m => ({ x: String(m.x ?? '').slice(0, 1500), at: m.at }));
+    o.cs = c;
+  }
+  return o;
+}
+function cleanStudent(d) {
+  if (!isObj(d)) return d;
+  if ('parent' in d) d.parent = cleanParent(d.parent);
+  if (isObj(d.counsel)) {
+    if (Array.isArray(d.counsel.msgs)) d.counsel.msgs = d.counsel.msgs.filter(m => isObj(m) && numOr(m.at) !== undefined);
+    if (isObj(d.counsel.cases)) d.counsel.cases = Object.fromEntries(Object.entries(d.counsel.cases).filter(([k, v]) => CS_KEYS.includes(k) && isObj(v)));
+  }
+  return d;
+}
+const cleanDoc = (c, d) => (c === 'students' ? cleanStudent(d) : d);
 const FireDB = {
   ref(c, id) { return FB.fs.doc(FB.db, c, id); },
   async get(c, id) {
     const r = this.ref(c, id);
     const s = await fastRead(() => FB.fs.getDocFromServer(r), () => FB.fs.getDocFromCache(r), () => FB.fs.getDoc(r));
-    return s.exists() ? s.data() : null;
+    return s.exists() ? cleanDoc(c, s.data()) : null;
   },
   async set(c, id, data) { await send([{ op: 'set', c, id, data }]); },
   async update(c, id, patch) { await send([{ op: 'update', c, id, data: patch }]); },
@@ -979,7 +1005,7 @@ const FireDB = {
   async list(c, filters = []) {
     const q = FB.fs.query(FB.fs.collection(FB.db, c), ...filters.map(f => FB.fs.where(f[0], f[1], f[2])));
     const s = await fastRead(() => FB.fs.getDocsFromServer(q), () => FB.fs.getDocsFromCache(q), () => FB.fs.getDocs(q));
-    return s.docs.map(d => ({ ...d.data(), _id: d.id }));
+    return s.docs.map(d => ({ ...cleanDoc(c, d.data()), _id: d.id }));
   },
   async add(c, data) { const id = uid(); await this.set(c, id, data); return id; },
   async batch(ops) { await send(ops); }
@@ -1534,7 +1560,7 @@ A.switchSchool = () => { location.href = appBase() + '?home=1'; };
 
 // ================= تهيئة مدرسة جديدة (منصة متعددة المدارس) =================
 // قواعد حماية قاعدة بيانات كل مدرسة (ينسخها المدير ويلصقها بمشروعه)
-const SCHOOL_RULES = "rules_version = '2';\n// قواعد حماية قاعدة بيانات المدرسة — منصة تكامل التربوية\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    function signedIn() { return request.auth != null; }\n    function me() { return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data; }\n    function staff() { return signedIn() && exists(/databases/$(database)/documents/staff/$(request.auth.uid)) && me().active == true; }\n    function manager() { return staff() && (me().role == 'admin' || me().role == 'supervisor'); }\n    function isAdmin() { return staff() && me().role == 'admin'; }\n\n    // إعدادات المدرسة: الاسم والشعار يظهرون للكل، والتعديل للإدارة\n    match /config/school {\n      allow get: if true;\n      allow create: if signedIn() && request.resource.data.adminUid == request.auth.uid;\n      allow update: if manager() && request.resource.data.adminUid == resource.data.adminUid;\n    }\n    // حسابات المدرسين والمشرفين\n    match /staff/{uid} {\n      allow get: if signedIn() && (request.auth.uid == uid || staff());\n      allow list: if staff();\n      allow create: if manager() || (signedIn() && uid == request.auth.uid && get(/databases/$(database)/documents/config/school).data.adminUid == request.auth.uid);\n      allow update: if manager() && (resource.data.role != 'admin' || isAdmin());\n      allow delete: if isAdmin() && resource.data.role != 'admin';\n    }\n    match /classes/{id} { allow read: if true; allow write: if manager(); }\n    // الجداول: يشوفها الكل، وترفعها الإدارة\n    match /timetables/{id} { allow read: if true; allow write: if manager(); }\n\n    // ملف الطالب: ينقرأ فقط بمعرفة الكود، ولا أحد يكدر يعرض قائمة الطلاب إلا الكادر\n    match /students/{code} {\n      allow get: if true;\n      allow list: if staff();\n      allow create, delete: if manager();\n      allow update: if staff() || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['parent']);\n    }\n    match /announcements/{id} {\n      allow read: if true;\n      allow create: if staff() && request.resource.data.by == request.auth.uid;\n      allow update, delete: if manager() || (staff() && resource.data.by == request.auth.uid);\n    }\n    match /summons/{id} { allow read, write: if manager(); }\n    match /summonsReq/{id} { allow read, create: if staff(); allow update, delete: if manager(); }\n    match /templates/{id} { allow read: if staff(); allow write: if manager(); }\n    match /alerts/{id} { allow read: if manager(); allow write: if staff(); }\n    match /pending/{id} { allow read, create: if staff(); allow update, delete: if manager(); }\n    match /log/{id} { allow create: if staff(); allow read, delete: if manager(); }\n    // موبايلات أولياء الأمور المسجّلة للإشعارات: تُكتب فقط، ولا أحد يقرأها إلا خدمة الإرسال\n    match /tokens/{id} {\n      allow create, update: if request.resource.data.keys().hasOnly(['token','codes','scopes','at'])\n        && request.resource.data.codes is list && request.resource.data.codes.size() <= 10\n        && request.resource.data.scopes is list && request.resource.data.scopes.size() <= 25;\n      allow read, delete: if false;\n    }\n    // روابط ومعلومات المشروع: للإدارة (admin) فقط قراءةً وكتابةً\n    match /private/{id} { allow read, write: if isAdmin(); }\n  }\n}\n";
+const SCHOOL_RULES = "rules_version = '2';\n// قواعد حماية قاعدة بيانات المدرسة — منصة تكامل التربوية (الإصدار 2: طبقة الحماية)\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    function signedIn() { return request.auth != null; }\n    function me() { return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data; }\n    function staff() { return signedIn() && exists(/databases/$(database)/documents/staff/$(request.auth.uid)) && me().active == true; }\n    function manager() { return staff() && (me().role == 'admin' || me().role == 'supervisor'); }\n    function isAdmin() { return staff() && me().role == 'admin'; }\n    function counselor() { return staff() && (me().role == 'admin' || me().role == 'counselor' || me().get('counsel', false) == true); }\n    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }\n    function numOrNone(m, k) { return !(k in m) || m[k] is number; }\n    // ما يكتبه ولي الأمر (بدون حساب) محصور بهذا الشكل فقط: أوقات الدخول، والتواصل مع المرشد\n    function csOk(c) {\n      return c is map && c.keys().hasOnly(['tags', 'msgs'])\n        && (!('msgs' in c) || (c.msgs is list && c.msgs.size() <= 40))\n        && (!('tags' in c) || (c.tags is map && c.tags.keys().hasOnly(['health', 'psych', 'orphF', 'orphM', 'orphB', 'divorce', 'family', 'study', 'other'])));\n    }\n    function parentOk(p) {\n      return p is map && p.keys().hasOnly(['seen', 'first', 'last', 'push', 'cs'])\n        && numOrNone(p, 'seen') && numOrNone(p, 'first') && numOrNone(p, 'last') && numOrNone(p, 'push')\n        && (!('cs' in p) || csOk(p.cs));\n    }\n\n    // إعدادات المدرسة: الاسم والشعار يظهرون للكل، والتعديل للإدارة\n    match /config/school {\n      allow get: if true;\n      allow create: if signedIn() && request.resource.data.adminUid == request.auth.uid;\n      allow update: if manager() && request.resource.data.adminUid == resource.data.adminUid;\n    }\n    // حسابات المدرسين والمشرفين: صلاحية المدير ما يمنحها إلا المدير\n    match /staff/{uid} {\n      allow get: if signedIn() && (request.auth.uid == uid || staff());\n      allow list: if staff();\n      allow create: if (manager() && (request.resource.data.role != 'admin' || isAdmin()))\n        || (signedIn() && uid == request.auth.uid && get(/databases/$(database)/documents/config/school).data.adminUid == request.auth.uid);\n      allow update: if manager() && (resource.data.role != 'admin' || isAdmin()) && (request.resource.data.role != 'admin' || isAdmin());\n      allow delete: if isAdmin() && resource.data.role != 'admin';\n    }\n    match /classes/{id} { allow read: if true; allow write: if manager(); }\n    // الجداول: يشوفها الكل، وترفعها الإدارة\n    match /timetables/{id} { allow read: if true; allow write: if manager(); }\n\n    // ملف الطالب: ينقرأ فقط بمعرفة كوده (12 رقماً)، ولا أحد يكدر يعرض قائمة الطلاب إلا الكادر\n    match /students/{code} {\n      allow get: if true;\n      allow list: if staff();\n      allow create, delete: if manager();\n      allow update: if manager()\n        || (staff() && !changed().hasAny(['name', 'cls', 'sec', 'phone', 'status', 'note', 'archive'])\n            && (counselor() || !changed().hasAny(['counsel'])))\n        || (changed().hasOnly(['parent']) && parentOk(request.resource.data.parent));\n    }\n    match /announcements/{id} {\n      allow read: if true;\n      allow create: if staff() && request.resource.data.by == request.auth.uid;\n      allow update, delete: if manager() || (staff() && resource.data.by == request.auth.uid);\n    }\n    match /summons/{id} { allow read, write: if manager(); }\n    match /summonsReq/{id} { allow read, create: if staff(); allow update, delete: if manager(); }\n    match /templates/{id} { allow read: if staff(); allow write: if manager(); }\n    match /alerts/{id} { allow read: if manager(); allow write: if staff(); }\n    match /pending/{id} { allow read, create: if staff(); allow update, delete: if manager(); }\n    match /log/{id} { allow create: if staff(); allow read, delete: if manager(); }\n    // موبايلات أولياء الأمور المسجّلة للإشعارات: تُكتب فقط، ولا أحد يقرأها إلا خدمة الإرسال\n    match /tokens/{id} {\n      allow create, update: if request.resource.data.keys().hasOnly(['token', 'codes', 'scopes', 'at'])\n        && request.resource.data.token is string && request.resource.data.token.size() < 1000\n        && request.resource.data.codes is list && request.resource.data.codes.size() <= 10\n        && request.resource.data.scopes is list && request.resource.data.scopes.size() <= 30;\n      allow read, delete: if false;\n    }\n    // روابط ومعلومات المشروع: للإدارة (admin) فقط قراءةً وكتابةً\n    match /private/{id} { allow read, write: if isAdmin(); }\n  }\n}\n";
 const NS_STEPS = [
   ['إنشاء مشروع Firebase مجاني', `ادخل بحساب Gmail للمدرسة، واضغط المربع الكبير <b>Get started by setting up a Firebase project</b>. اكتب اسماً بالإنكليزي، وعلّم على <b>I accept the Firebase terms</b> ثم <b>Continue</b>. شاشة Gemini اتركها واضغط <b>Continue</b>، ثم أطفئ <b>Google Analytics</b> واضغط <b>Create project</b>. المشروع مجاني (خطة Spark) ولا يحتاج بطاقة دفع.`, 'https://console.firebase.google.com/'],
   ['تفعيل قاعدة البيانات', `من القائمة الجانبية: <b>Databases &amp; Storage</b> (أو <b>Build</b>) ← <b>Firestore</b> ← <b>Create database</b>. اترك <b>Standard edition</b> ← Next، واختر الموقع <b>me-central1 (Doha)</b> ← Next، واترك <b>Start in production mode</b> ← Next، ثم <b>Create</b> (لا تضغط Upgrade).`, ''],
@@ -1641,6 +1667,12 @@ async function boot() {
   app().innerHTML = loadingHTML('جارِ تشغيل التطبيق…');
   if (new URLSearchParams(location.search).get('new') === '1') return VIEWS.newschool();
   if (NEUTRAL_START) return VIEWS.landing();
+  if (_school.fromLink) {
+    // رابط قديم يحمل إعدادات المدرسة بداخله: ما نعتمده إلا إذا طابق دليل المنصة، حتى ما يكدر أحد يوجّه المدرسة لقاعدة بيانات مزيّفة
+    let rec = null; try { rec = await centerGet('schools', SCHOOL_CODE); } catch (e) {}
+    if (rec && rec.cfg && rec.cfg.apiKey && !rec.deleted) { FIREBASE_CONFIG = rec.cfg; saveSchoolCfg(SCHOOL_CODE, rec.cfg); if (rec.name) LS.set('tk_name_' + SCHOOL_CODE, rec.name); }
+    else { FIREBASE_CONFIG = null; VIEWS.landing(); return toast('رابط المدرسة غير صالح، ادخل برمز المدرسة', 'bad'); }
+  }
   if (!FIREBASE_CONFIG && PENDING_SCHOOL) {
     try { const rec = await centerGet('schools', PENDING_SCHOOL); if (rec && rec.cfg && rec.cfg.apiKey && !rec.deleted) { FIREBASE_CONFIG = rec.cfg; saveSchoolCfg(PENDING_SCHOOL, rec.cfg); if (rec.name) LS.set('tk_name_' + PENDING_SCHOOL, rec.name); } } catch (e) {}
     if (!FIREBASE_CONFIG) { VIEWS.landing(); return toast('تعذّر العثور على المدرسة. تأكد من الرمز والاتصال بالإنترنت', 'bad'); }
@@ -1902,7 +1934,7 @@ async function serverSection(cls, sec) {
   if (DEMO) return (await DB.list('students', [['cls', '==', cls], ['sec', '==', sec]])).map(s => ({ ...s, code: s._id }));
   const q = FB.fs.query(FB.fs.collection(FB.db, 'students'), FB.fs.where('cls', '==', cls), FB.fs.where('sec', '==', sec));
   const sn = await Promise.race([FB.fs.getDocsFromServer(q), new Promise((_, r) => setTimeout(() => r(new Error('timeout')), 12000))]);
-  return sn.docs.map(d => ({ ...d.data(), code: d.id }));
+  return sn.docs.map(d => ({ ...cleanStudent(d.data()), code: d.id }));
 }
 async function verifyGrades(p, rows) {
   const sk = safeKey(p.subj), ek = safeKey(p.exam), mx = gMaxOf({ max: p.max });

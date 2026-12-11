@@ -87,7 +87,7 @@ const SCHOOL_ALIAS = { '1': 'adala' };
 const FB_SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
 // قواعد حماية قاعدة بيانات المدرسة (نفس قواعد معالج التطبيق)
 const SCHOOL_RULES = `rules_version = '2';
-// قواعد حماية قاعدة بيانات المدرسة — منصة تكامل التربوية
+// قواعد حماية قاعدة بيانات المدرسة — منصة تكامل التربوية (الإصدار 2: طبقة الحماية)
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
@@ -95,6 +95,20 @@ service cloud.firestore {
     function staff() { return signedIn() && exists(/databases/$(database)/documents/staff/$(request.auth.uid)) && me().active == true; }
     function manager() { return staff() && (me().role == 'admin' || me().role == 'supervisor'); }
     function isAdmin() { return staff() && me().role == 'admin'; }
+    function counselor() { return staff() && (me().role == 'admin' || me().role == 'counselor' || me().get('counsel', false) == true); }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function numOrNone(m, k) { return !(k in m) || m[k] is number; }
+    // ما يكتبه ولي الأمر (بدون حساب) محصور بهذا الشكل فقط: أوقات الدخول، والتواصل مع المرشد
+    function csOk(c) {
+      return c is map && c.keys().hasOnly(['tags', 'msgs'])
+        && (!('msgs' in c) || (c.msgs is list && c.msgs.size() <= 40))
+        && (!('tags' in c) || (c.tags is map && c.tags.keys().hasOnly(['health', 'psych', 'orphF', 'orphM', 'orphB', 'divorce', 'family', 'study', 'other'])));
+    }
+    function parentOk(p) {
+      return p is map && p.keys().hasOnly(['seen', 'first', 'last', 'push', 'cs'])
+        && numOrNone(p, 'seen') && numOrNone(p, 'first') && numOrNone(p, 'last') && numOrNone(p, 'push')
+        && (!('cs' in p) || csOk(p.cs));
+    }
 
     // إعدادات المدرسة: الاسم والشعار يظهرون للكل، والتعديل للإدارة
     match /config/school {
@@ -102,24 +116,28 @@ service cloud.firestore {
       allow create: if signedIn() && request.resource.data.adminUid == request.auth.uid;
       allow update: if manager() && request.resource.data.adminUid == resource.data.adminUid;
     }
-    // حسابات المدرسين والمشرفين
+    // حسابات المدرسين والمشرفين: صلاحية المدير ما يمنحها إلا المدير
     match /staff/{uid} {
       allow get: if signedIn() && (request.auth.uid == uid || staff());
       allow list: if staff();
-      allow create: if manager() || (signedIn() && uid == request.auth.uid && get(/databases/$(database)/documents/config/school).data.adminUid == request.auth.uid);
-      allow update: if manager() && (resource.data.role != 'admin' || isAdmin());
+      allow create: if (manager() && (request.resource.data.role != 'admin' || isAdmin()))
+        || (signedIn() && uid == request.auth.uid && get(/databases/$(database)/documents/config/school).data.adminUid == request.auth.uid);
+      allow update: if manager() && (resource.data.role != 'admin' || isAdmin()) && (request.resource.data.role != 'admin' || isAdmin());
       allow delete: if isAdmin() && resource.data.role != 'admin';
     }
     match /classes/{id} { allow read: if true; allow write: if manager(); }
     // الجداول: يشوفها الكل، وترفعها الإدارة
     match /timetables/{id} { allow read: if true; allow write: if manager(); }
 
-    // ملف الطالب: ينقرأ فقط بمعرفة الكود، ولا أحد يكدر يعرض قائمة الطلاب إلا الكادر
+    // ملف الطالب: ينقرأ فقط بمعرفة كوده (12 رقماً)، ولا أحد يكدر يعرض قائمة الطلاب إلا الكادر
     match /students/{code} {
       allow get: if true;
       allow list: if staff();
       allow create, delete: if manager();
-      allow update: if staff() || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['parent']);
+      allow update: if manager()
+        || (staff() && !changed().hasAny(['name', 'cls', 'sec', 'phone', 'status', 'note', 'archive'])
+            && (counselor() || !changed().hasAny(['counsel'])))
+        || (changed().hasOnly(['parent']) && parentOk(request.resource.data.parent));
     }
     match /announcements/{id} {
       allow read: if true;
@@ -132,6 +150,16 @@ service cloud.firestore {
     match /alerts/{id} { allow read: if manager(); allow write: if staff(); }
     match /pending/{id} { allow read, create: if staff(); allow update, delete: if manager(); }
     match /log/{id} { allow create: if staff(); allow read, delete: if manager(); }
+    // موبايلات أولياء الأمور المسجّلة للإشعارات: تُكتب فقط، ولا أحد يقرأها إلا خدمة الإرسال
+    match /tokens/{id} {
+      allow create, update: if request.resource.data.keys().hasOnly(['token', 'codes', 'scopes', 'at'])
+        && request.resource.data.token is string && request.resource.data.token.size() < 1000
+        && request.resource.data.codes is list && request.resource.data.codes.size() <= 10
+        && request.resource.data.scopes is list && request.resource.data.scopes.size() <= 30;
+      allow read, delete: if false;
+    }
+    // روابط ومعلومات المشروع: للإدارة (admin) فقط قراءةً وكتابةً
+    match /private/{id} { allow read, write: if isAdmin(); }
   }
 }
 `;
