@@ -537,6 +537,8 @@ body:has(.sticky-act) .devf{padding-bottom:calc(92px + env(safe-area-inset-botto
 .tgl::after{content:"";position:absolute;top:3px;right:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:right .2s}
 .tgl:checked{background:var(--ok,#16a34a)}.tgl:checked::after{right:25px}.tgl:disabled{opacity:.6}
 
+/* علامة reCAPTCHA العائمة مخفية، والتنويه المطلوب مكتوب بنافذة التواصل مع المطور وصفحة الخصوصية */
+.grecaptcha-badge{visibility:hidden!important}
 </style>
 </head>
 <body>
@@ -563,6 +565,10 @@ const SCHOOLS = {
   // zahraa: { apiKey:"...", authDomain:"...", projectId:"...", storageBucket:"...", messagingSenderId:"...", appId:"..." },
 };
 const DEFAULT_SCHOOL = 'adala';
+// حماية App Check: مفتاح موقع reCAPTCHA v3 (عام وليس سرياً) لكل مدرسة فعّلت الحماية.
+// المدرسة اللي ما إلها مفتاح هنا تشتغل بالضبط مثل قبل، بدون أي تغيير
+const APP_CHECK_KEYS = { adala: '' };
+const appCheckKey = () => (!_school.fromLink && APP_CHECK_KEYS[SCHOOL_CODE]) || '';
 const b64urlEnc = s => { try { return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch (e) { return ''; } };
 const b64urlDec = s => { try { return atob(s.replace(/-/g, '+').replace(/_/g, '/')); } catch (e) { return ''; } };
 const schoolCfgCache = code => { try { const v = localStorage.getItem('tk_cfg_' + code); return v ? JSON.parse(v) : null; } catch (e) { return null; } };
@@ -782,11 +788,15 @@ const LocalDB = {
 const FB = {};
 async function initFirebase() {
   const base = 'https://www.gstatic.com/firebasejs/10.12.2/';
-  const [app, fs, au] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-firestore.js'), import(base + 'firebase-auth.js')]);
+  const ack = appCheckKey();
+  const [app, fs, au, ac] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-firestore.js'), import(base + 'firebase-auth.js'), ack ? import(base + 'firebase-app-check.js').catch(() => null) : null]);
   FB.appMod = app; FB.fs = fs; FB.au = au;
+  // App Check: يثبت لقاعدة المدرسة إن الطلب جاي من موقع المنصة الرسمي. لو فشل لأي سبب يكمل التطبيق عادي
+  // التوكن يُطلب فقط وقت الحاجة ويبقى محفوظ لحد ما تخلص صلاحيته، حتى ما نستهلك حصة reCAPTCHA المجانية
+  const withCheck = a => { if (ack && ac) { try { ac.initializeAppCheck(a, { provider: new ac.ReCaptchaV3Provider(ack), isTokenAutoRefreshEnabled: false }); } catch (e) { } } return a; };
   // حسابين مستقلين بنفس الموبايل: واحد لبوابة الإدارة وواحد لبوابة الكادر التدريسي، وكل واحد يبقى مسجّل لحد ما يطلع منه
   const mk = name => {
-    const a = name ? app.initializeApp(FIREBASE_CONFIG, name) : app.initializeApp(FIREBASE_CONFIG);
+    const a = withCheck(name ? app.initializeApp(FIREBASE_CONFIG, name) : app.initializeApp(FIREBASE_CONFIG));
     let db; try { db = fs.initializeFirestore(a, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) }); }
     catch (e) { db = fs.getFirestore(a); }
     return { app: a, db, auth: au.getAuth(a) };
@@ -1501,7 +1511,7 @@ A.devCard = () => {
       <p style="margin:0 0 6px;font-weight:700;font-size:13px">جميع الحقوق محفوظة © 2026 لؤي حميد حمود الياسري — منصة تكامل التربوية</p>
       <p class="muted small" style="margin:0;line-height:1.7">هذا التطبيق وكوده المصدري مملوكان بالكامل للمؤلف لؤي حميد حمود الياسري. يُمنع نسخ التطبيق أو أي جزء منه، أو تعديله، أو إعادة توزيعه، أو إعادة استخدامه لأي غرض، كلياً أو جزئياً، أو بناء عمل مشتق منه، دون إذن كتابي مسبق من المؤلف.</p>
       <p class="muted small" dir="ltr" style="margin:8px 0 0;text-align:left;line-height:1.6;font-size:11px">All Rights Reserved. Copyright © 2026 Luay Hameed Hamood Al-Yasiri — Takamul Educational Platform.</p>
-    </div>`);
+    </div>${appCheckKey() ? `<p class="muted small" dir="ltr" style="margin:10px 0 0;text-align:center;line-height:1.6;font-size:10.5px">This site is protected by reCAPTCHA and the Google <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy Policy</a> and <a href="https://policies.google.com/terms" target="_blank" rel="noopener">Terms of Service</a> apply.</p>` : ''}`);
 };
 
 // ================= الشاشة المحايدة (جهاز جديد بدون مدرسة) =================
