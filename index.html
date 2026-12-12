@@ -264,9 +264,13 @@ A.editClass = id => {
   S.cedit = { id: id || '', secs: (c.sections || []).slice(), subs: (c.subjects || []).map(n => ({ n, on: true, src: 'cur' })), ren: -1 };
   if (!S.cedit.secs.length) S.cedit.secs = ['أ'];
   subjFill(c.name);
-  const names = id ? [] : PRESET.map(p => p[0]).filter(n => !S.classes.some(x => secNorm(x.name) === secNorm(n)));
-  openModal(id ? 'تعديل الصف' : 'صف جديد', `<label class="f"><span>اسم الصف</span><input class="in" id="cn" value="${esc(c.name)}" placeholder="مثال: الرابع العلمي" ${id ? '' : 'oninput="A.cnChange()"'}></label>
-    ${names.length ? `<div class="chips" style="margin:-4px 0 12px">${names.map(n => `<button type="button" class="chip" onclick="A.cnPick(this.textContent)">${esc(n)}</button>`).join('')}</div>` : ''}
+  const taken = n => S.classes.some(x => x.id !== id && secNorm(x.name) === secNorm(n));
+  const names = PRESET.map(p => p[0]).filter(n => !taken(n)), isP = !!c.name && names.some(n => secNorm(n) === secNorm(c.name)), man = !!c.name && !isP;
+  openModal(id ? 'تعديل الصف' : 'صف جديد', `<label class="f"><span>الصف</span><select class="in" id="cnSel" onchange="A.cnSel(this.value)">
+      <option value="" disabled ${c.name ? '' : 'selected'}>اختر الصف…</option>
+      ${names.map(n => `<option value="${esc(n)}" ${isP && secNorm(n) === secNorm(c.name) ? 'selected' : ''}>${esc(n)}</option>`).join('')}
+      <option value="__m" ${man ? 'selected' : ''}>✎ إضافة صف يدوياً (اكتب الاسم)</option></select></label>
+    <label class="f" id="cnWrap" style="${man ? '' : 'display:none'}"><span>اسم الصف</span><input class="in" id="cn" maxlength="40" value="${esc(c.name)}" placeholder="مثال: الأول الصناعي" oninput="A.cnChange()"></label>
     <div class="fx"><span>الشعب</span><div id="csBox"></div></div>
     <div class="fx"><span>المواد</span><div id="cjBox"></div></div>
     <div class="btns">${id ? `<button class="btn danger" onclick="A.delClass('${id}')">${icon('trash', 'sm')}حذف</button>` : ''}<button class="btn pri" id="cbtn" onclick="A.saveClass('${id || ''}')">${icon('check', 'sm')}حفظ</button></div>`);
@@ -292,7 +296,7 @@ const subjBox = () => {
       : `<label class="sjname"><input type="checkbox" ${x.on ? 'checked' : ''} onchange="A.subjTog(${i})"><span>${esc(x.n)}</span></label>
       <button type="button" class="sjb" onclick="A.subjRen(${i})" aria-label="تعديل الاسم">${icon('edit', 'sm')}</button>
       <button type="button" class="sjb" onclick="A.subjMove(${i},-1)" aria-label="لأعلى" ${i === 0 ? 'disabled' : ''}>▲</button>
-      <button type="button" class="sjb" onclick="A.subjMove(${i},1)" aria-label="لأسفل" ${i === l.length - 1 ? 'disabled' : ''}>▼</button>`}</div>`).join('') : '<div class="hint" style="margin-top:0">اكتب اسم الصف أو اختره من الأعلى فتظهر مواده الجاهزة.</div>'}
+      <button type="button" class="sjb" onclick="A.subjMove(${i},1)" aria-label="لأسفل" ${i === l.length - 1 ? 'disabled' : ''}>▼</button>`}</div>`).join('') : '<div class="hint" style="margin-top:0">اختر الصف من القائمة فتنزل مواده، أو أضف المواد يدوياً من الحقل التالي.</div>'}
     <div class="row nw" style="margin-top:8px"><input class="in grow" id="cjx" maxlength="40" placeholder="إضافة مادة" onkeydown="if(event.key==='Enter'){event.preventDefault();A.subjAdd()}"><button type="button" class="btn sm" onclick="A.subjAdd()">${icon('plus', 'sm')}إضافة</button></div>
     <div class="hint">المادة المؤشّرة ✓ تُحفظ للصف. ✎ لتعديل الاسم، و ▲ ▼ لتغيير الترتيب.</div>`;
   if (ed >= 0) $('#cjr')?.focus();
@@ -314,7 +318,13 @@ A.subjAdd = () => {
   e.subs.push({ n, on: true, src: 'add' }); subjBox();
 };
 A.cnPick = n => { const i = $('#cn'); if (i) i.value = n; A.cnChange(); };
-A.cnChange = () => { if (!S.cedit || S.cedit.id) return; subjFill(val('cn')); subjBox(); };
+A.cnSel = v => {
+  const w = $('#cnWrap'), i = $('#cn'); if (!S.cedit || !i) return;
+  if (v === '__m') { if (w) w.style.display = ''; if (PRESET.some(p => secNorm(p[0]) === secNorm(i.value))) i.value = ''; i.focus?.(); }
+  else { if (w) w.style.display = 'none'; i.value = v; }
+  subjFill(i.value); subjBox();
+};
+A.cnChange = () => { if (!S.cedit) return; subjFill(val('cn')); subjBox(); };
 A.secAdd = () => { if (!S.cedit) return; S.cedit.secs.push(nextSec(S.cedit.secs)); secBox(); };
 A.secDel = i => {
   const l = S.cedit?.secs; if (!l) return;
