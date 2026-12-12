@@ -122,8 +122,10 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 14px 24px}
 <script>
 (function(){
   var ua = navigator.userAgent || '';
-  var isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  var isAndroid = !isIOS && /Android/i.test(ua);
+  // معاينة: app?d=ios أو app?d=android تعرض صفحة ذاك الجهاز
+  var force = ((location.search || '').match(/[?&]d=(ios|android)\b/) || [])[1];
+  var isIOS = force ? force === 'ios' : (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+  var isAndroid = force ? force === 'android' : (!isIOS && /Android/i.test(ua));
   function show(id){ document.getElementById(id).hidden = false; }
 
   if (isAndroid) {
