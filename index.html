@@ -159,6 +159,9 @@ const secCss = () => {
     + '.sb.add{background:var(--pri2);border-color:var(--pri2);color:#fff}.sb:disabled{opacity:.35;cursor:default}'
     + '.fx{display:block;margin-bottom:12px}.fx>span{display:block;font-size:13.5px;color:var(--mut);margin-bottom:5px;font-weight:700}'
     + '.chip .x{opacity:.75;margin-inline-start:4px}'
+    + '.sjrow{display:flex;align-items:center;gap:4px;padding:4px 0;border-bottom:1px solid var(--line)}.sjrow.off .sjname span{color:var(--mut);text-decoration:line-through}'
+    + '.sjname{flex:1;min-width:0;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:15px;padding:6px 0}.sjname input{width:22px;height:22px;flex:none;accent-color:var(--pri2);margin:0}'
+    + '.sjb{width:36px;height:36px;flex:none;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--pri2);font:inherit;font-size:14px;cursor:pointer;display:grid;place-items:center;padding:0}.sjb:disabled{opacity:.3;cursor:default}'
     + '.psrow{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}'
     + '.pscheck{flex:1;min-width:0;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:15px}'
     + '.pscheck input{width:22px;height:22px;flex:none;accent-color:var(--pri2);margin:0}'
@@ -258,7 +261,7 @@ A.presetSave = () => busy('#psbtn', async () => {
 A.editClass = id => {
   secCss();
   const c = S.classes.find(x => x.id === id) || { name: '', sections: ['أ'], subjects: [] };
-  S.cedit = { id: id || '', secs: (c.sections || []).slice(), subs: (c.subjects || []).map(n => ({ n, on: true, src: 'cur' })) };
+  S.cedit = { id: id || '', secs: (c.sections || []).slice(), subs: (c.subjects || []).map(n => ({ n, on: true, src: 'cur' })), ren: -1 };
   if (!S.cedit.secs.length) S.cedit.secs = ['أ'];
   subjFill(c.name);
   const names = id ? [] : PRESET.map(p => p[0]).filter(n => !S.classes.some(x => secNorm(x.name) === secNorm(n)));
@@ -283,12 +286,27 @@ const subjFill = name => {
   for (const [n, on] of subjSuggest(name)) if (!subjHas(e.subs, n)) e.subs.push({ n, on: !e.id && !!on, src: 'sug' });
 };
 const subjBox = () => {
-  const b = $('#cjBox'); if (!b || !S.cedit) return; const l = S.cedit.subs;
-  b.innerHTML = `${l.length ? `<div class="chips">${subjChips(l, 'A.subjTog')}</div>` : '<div class="hint" style="margin-top:0">اكتب اسم الصف أو اختره من الأعلى فتظهر مواده الجاهزة.</div>'}
+  const b = $('#cjBox'); if (!b || !S.cedit) return; const l = S.cedit.subs, ed = S.cedit.ren;
+  b.innerHTML = `${l.length ? l.map((x, i) => `<div class="sjrow ${x.on ? '' : 'off'}">
+      ${ed === i ? `<input class="in grow" id="cjr" maxlength="40" value="${esc(x.n)}" onkeydown="if(event.key==='Enter'){event.preventDefault();A.subjRenOk()}"><button type="button" class="btn sm pri" onclick="A.subjRenOk()">${icon('check', 'sm')}</button><button type="button" class="btn sm" onclick="A.subjRen(-1)">${icon('x', 'sm')}</button>`
+      : `<label class="sjname"><input type="checkbox" ${x.on ? 'checked' : ''} onchange="A.subjTog(${i})"><span>${esc(x.n)}</span></label>
+      <button type="button" class="sjb" onclick="A.subjRen(${i})" aria-label="تعديل الاسم">${icon('edit', 'sm')}</button>
+      <button type="button" class="sjb" onclick="A.subjMove(${i},-1)" aria-label="لأعلى" ${i === 0 ? 'disabled' : ''}>▲</button>
+      <button type="button" class="sjb" onclick="A.subjMove(${i},1)" aria-label="لأسفل" ${i === l.length - 1 ? 'disabled' : ''}>▼</button>`}</div>`).join('') : '<div class="hint" style="margin-top:0">اكتب اسم الصف أو اختره من الأعلى فتظهر مواده الجاهزة.</div>'}
     <div class="row nw" style="margin-top:8px"><input class="in grow" id="cjx" maxlength="40" placeholder="إضافة مادة" onkeydown="if(event.key==='Enter'){event.preventDefault();A.subjAdd()}"><button type="button" class="btn sm" onclick="A.subjAdd()">${icon('plus', 'sm')}إضافة</button></div>
-    <div class="hint">المادة المؤشّرة ✓ تُحفظ للصف. اضغط على المادة لإلغاء تأشيرها أو لتأشيرها.</div>`;
+    <div class="hint">المادة المؤشّرة ✓ تُحفظ للصف. ✎ لتعديل الاسم، و ▲ ▼ لتغيير الترتيب.</div>`;
+  if (ed >= 0) $('#cjr')?.focus();
 };
 A.subjTog = i => { const x = S.cedit?.subs[i]; if (!x) return; x.on = !x.on; subjBox(); };
+A.subjMove = (i, d) => { const l = S.cedit?.subs, j = i + d; if (!l || j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; S.cedit.ren = -1; subjBox(); };
+A.subjRen = i => { if (!S.cedit) return; S.cedit.ren = i; subjBox(); };
+A.subjRenOk = () => {
+  const e = S.cedit, x = e?.subs[e.ren]; if (!x) return;
+  const n = safeKey(cleanSubj(val('cjr'))); if (!n) return toast('اكتب اسم المادة', 'bad');
+  if (e.subs.some((y, k) => k !== e.ren && secNorm(y.n) === secNorm(n))) return toast('هذه المادة موجودة', 'bad');
+  if (x.src === 'cur' && x.orig === undefined && n !== x.n) x.orig = x.n;
+  x.n = n; x.on = true; e.ren = -1; subjBox();
+};
 A.subjAdd = () => {
   const e = S.cedit, n = safeKey(cleanSubj(val('cjx'))); if (!e) return;
   if (!n) return toast('اكتب اسم المادة', 'bad');
@@ -313,9 +331,16 @@ A.secCustomAdd = () => {
 A.saveClass = id => busy('#cbtn', async () => {
   const name = val('cn');
   const sections = [...new Set((S.cedit?.secs || []).map(s => String(s).trim()).filter(Boolean))];
-  const subjects = [...new Set((S.cedit?.subs || []).filter(x => x.on).map(x => x.src === 'cur' ? x.n : safeKey(x.n)).filter(Boolean))];
+  if (S.cedit && S.cedit.ren >= 0) A.subjRenOk();
+  const subjects = [...new Set((S.cedit?.subs || []).filter(x => x.on).map(x => x.src === 'cur' && x.orig === undefined ? x.n : safeKey(x.n)).filter(Boolean))];
   if (!name) return toast('اكتب اسم الصف', 'bad'); if (!sections.length) return toast('أضف شعبة واحدة على الأقل', 'bad');
   const old = S.classes.find(x => x.id === id);
+  const ren = (S.cedit?.subs || []).filter(x => x.orig !== undefined && x.orig !== x.n);
+  if (old && ren.length) {
+    const [stu, staff] = await Promise.all([classStudents(id), DB.list('staff')]);
+    const busyS = ren.filter(x => stu.some(st => Object.keys(st.grades || {}).includes(safeKey(x.orig))) || staff.some(m => (m.assign || []).some(a => a.cls === id && a.subj === x.orig)));
+    if (busyS.length) return toast(`لا يمكن تغيير اسم ${busyS.map(x => `«${x.orig}»`).join('، ')} لأن عليها درجات أو مدرسين مكلّفين. أضف الاسم الجديد كمادة جديدة بدل التعديل.`, 'bad');
+  }
   if (old) {
     const used = await secUsed(id, (old.sections || []).filter(s => !sections.includes(s)));
     if (used.length) return toast(`لا يمكن حذف ${used.map(([s, n]) => `شعبة ${s} (فيها ${n} طالب)`).join('، ')}. يرجى نقل الطلاب أولاً.`, 'bad');
