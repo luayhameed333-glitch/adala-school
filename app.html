@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>تكامل</title>
+<meta name="description" content="حمّل تطبيق منصة تكامل التربوية — ثانوية العدالة للبنين">
+<meta name="theme-color" content="#26305c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="تكامل">
+<meta property="og:title" content="تطبيق تكامل — ثانوية العدالة للبنين">
+<meta property="og:description" content="اضغط الرابط وينزل التطبيق على موبايلك">
+<meta property="og:image" content="icon-512.png">
+<script>
+/* إذا انفتحت الصفحة من أيقونة الشاشة الرئيسية، روح للتطبيق مباشرة */
+(function(){try{
+  if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){location.replace('./');}
+}catch(e){}})();
+</script>
+<style>
+:root{--navy:#26305c;--gold:#c9a227;--cream:#fbf7ec;--card:#ffffff;--text:#1d2140;--muted:#6b7090;--line:#e3e5ef;--soft:#eef0fa;--ok:#1f8a4c}
+@media (prefers-color-scheme:dark){:root{--cream:#14172b;--card:#1e2240;--text:#eef0fa;--muted:#a5aac8;--line:#2c3157;--soft:#262b4d}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:var(--cream);color:var(--text);line-height:1.8;min-height:100vh}
+header{background:var(--navy);color:#fff;text-align:center;padding:calc(env(safe-area-inset-top) + 26px) 16px 22px}
+header img{width:84px;height:84px;border-radius:22px;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+header h1{margin:10px 0 0;font-size:24px}
+header p{margin:2px 0 0;color:#d9dcf2;font-size:14px}
+main{max-width:520px;margin:0 auto;padding:16px 14px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 16px;margin-bottom:14px}
+.card h2{margin:0 0 6px;font-size:19px}
+.mut{color:var(--muted);font-size:14px}
+.btn{display:block;width:100%;text-align:center;text-decoration:none;border:0;border-radius:14px;padding:14px 12px;font:inherit;font-size:17px;font-weight:700;cursor:pointer;margin-top:12px}
+.btn.pri{background:var(--navy);color:#fff}
+.btn.gold{background:var(--gold);color:#1d2140}
+.btn.ghost{background:var(--soft);color:var(--text);font-weight:600;font-size:15px}
+.steps{list-style:none;margin:10px 0 0;padding:0;counter-reset:s}
+.steps li{position:relative;padding:10px 46px 10px 4px;border-top:1px solid var(--line);counter-increment:s}
+.steps li:first-child{border-top:0}
+.steps li:before{content:counter(s);position:absolute;right:4px;top:10px;width:30px;height:30px;border-radius:50%;background:var(--navy);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+.ic{display:inline-block;vertical-align:-5px;width:22px;height:22px;color:#0a7aff}
+.note{background:#fff6dd;color:#5b4300;border-radius:12px;padding:10px 12px;font-size:14px;margin-top:12px}
+@media (prefers-color-scheme:dark){.note{background:#33290f;color:#f3dc9b}}
+.ok{color:var(--ok);font-weight:700}
+.spin{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-left-color:transparent;border-radius:50%;animation:r 1s linear infinite;vertical-align:-3px;margin-left:6px}
+@keyframes r{to{transform:rotate(360deg)}}
+[hidden]{display:none!important}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:0 14px 24px}
+</style>
+</head>
+<body>
+<header>
+  <img src="icon-192.png" alt="تكامل">
+  <h1>تطبيق تكامل</h1>
+  <p>ثانوية العدالة للبنين — منصة تكامل التربوية</p>
+</header>
+<main>
+
+  <!-- أندرويد -->
+  <section id="android" hidden>
+    <div class="card">
+      <h2>تحميل التطبيق للأندرويد</h2>
+      <p id="aStatus" class="mut"><span class="spin"></span>التحميل راح يبدأ هسه...</p>
+      <a id="apkBtn" class="btn pri" href="%D8%AA%D9%83%D8%A7%D9%85%D9%84.apk" download="تكامل.apk">تحميل التطبيق</a>
+      <ol class="steps">
+        <li>إذا ما بدأ التحميل، اضغط زر <b>تحميل التطبيق</b> فوق.</li>
+        <li>بعد ما يكمل التحميل، افتح الملف <b>تكامل.apk</b> من الإشعارات أو من مجلد التنزيلات.</li>
+        <li>إذا طلع لك تنبيه، اختار <b>الإعدادات</b> وفعّل <b>السماح من هذا المصدر</b>، وبعدها ارجع واضغط <b>تثبيت</b>.</li>
+        <li>افتح التطبيق وادخل رمز الطالب.</li>
+      </ol>
+      <div id="inApp" class="note" hidden>
+        إذا فتحت الرابط من فيسبوك أو انستغرام، ممكن التحميل ما يشتغل هنا. اضغط الزر الجاي حتى ينفتح بمتصفح Chrome.
+        <a id="chromeBtn" class="btn gold" href="#">افتح بمتصفح Chrome</a>
+      </div>
+      <a class="btn ghost" href="./">أو افتح المنصة من المتصفح بدون تحميل</a>
+    </div>
+  </section>
+
+  <!-- آيفون وآيباد -->
+  <section id="ios" hidden>
+    <div class="card">
+      <h2>إضافة التطبيق للآيفون</h2>
+      <p class="mut">الآيفون ما يحتاج تحميل من المتجر. تضيف التطبيق لشاشتك الرئيسية بثلاث خطوات من متصفح Safari، ويشتغل مثل أي تطبيق.</p>
+      <div id="notSafari" class="note" hidden>
+        إنت فاتح الرابط من غير متصفح Safari. انسخ الرابط وافتحه بـ <b>Safari</b> (البوصلة الزرقاء)، وبعدها سوّي الخطوات.
+        <button id="copyBtn" class="btn gold" type="button">نسخ الرابط</button>
+      </div>
+      <ol class="steps">
+        <li>اضغط زر <b>المشاركة</b>
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>
+          أسفل الشاشة (بالآيباد يكون فوق). إذا ما شفته، اضغط زر النقاط <b>⋯</b> وبعدها <b>مشاركة</b>.</li>
+        <li>انزل بالقائمة واختار <b>إضافة إلى الشاشة الرئيسية</b>
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg></li>
+        <li>اضغط <b>إضافة</b> فوق، وراح تطلع أيقونة <b>تكامل</b> على شاشتك. افتحها وادخل رمز الطالب.</li>
+      </ol>
+      <a class="btn ghost" href="./">أو افتح المنصة من المتصفح هسه</a>
+    </div>
+  </section>
+
+  <!-- أجهزة أخرى -->
+  <section id="other" hidden>
+    <div class="card">
+      <h2>منصة تكامل</h2>
+      <p class="mut"><span class="spin"></span>جاري فتح المنصة...</p>
+      <a class="btn pri" href="./">افتح المنصة</a>
+    </div>
+  </section>
+
+  <noscript>
+    <div class="card">
+      <a class="btn pri" href="%D8%AA%D9%83%D8%A7%D9%85%D9%84.apk" download>تحميل التطبيق للأندرويد</a>
+      <a class="btn ghost" href="./">افتح المنصة</a>
+    </div>
+  </noscript>
+</main>
+<footer>منصة تكامل التربوية — ثانوية العدالة للبنين</footer>
+<script>
+(function(){
+  var ua = navigator.userAgent || '';
+  var isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var isAndroid = !isIOS && /Android/i.test(ua);
+  function show(id){ document.getElementById(id).hidden = false; }
+
+  if (isAndroid) {
+    show('android');
+    // متصفحات داخل التطبيقات (فيسبوك، انستغرام...) غالباً ما تنزّل الملفات
+    if (/FBAN|FBAV|FB_IAB|Instagram|Line\/|Snapchat/i.test(ua)) {
+      document.getElementById('inApp').hidden = false;
+      document.getElementById('chromeBtn').href =
+        'intent://' + location.host + location.pathname + '#Intent;scheme=https;package=com.android.chrome;end';
+    }
+    var btn = document.getElementById('apkBtn');
+    setTimeout(function(){
+      try { btn.click(); } catch (e) { location.href = btn.href; }
+      document.getElementById('aStatus').innerHTML =
+        '<span class="ok">✓ بدأ التحميل.</span> تابع الخطوات تحت.';
+    }, 700);
+  } else if (isIOS) {
+    show('ios');
+    var safari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|YaBrowser|DuckDuckGo|GSA\/|FBAN|FBAV|Instagram|Line\/|Snapchat|Telegram|WhatsApp/i.test(ua);
+    if (!safari) {
+      document.getElementById('notSafari').hidden = false;
+      document.getElementById('copyBtn').onclick = function(){
+        var b = this, url = location.href.split('#')[0];
+        function done(){ b.textContent = '✓ تم نسخ الرابط، افتحه بـ Safari'; }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(done, function(){ prompt('انسخ الرابط:', url); });
+        } else { prompt('انسخ الرابط:', url); }
+      };
+    }
+  } else {
+    show('other');
+    setTimeout(function(){ location.replace('./'); }, 400);
+  }
+})();
+</script>
+</body>
+</html>
