@@ -390,4 +390,94 @@ A.tileReset = () => { S.tileEdit = 0; refresh(); };
     + '@media (min-width:600px){#admTiles .tile{min-height:104px;font-size:13px}#admTiles .tic{width:46px;height:46px}#admTiles .tile .tic .ic{width:24px;height:24px}}';
   document.head.appendChild(st);
 })();
+// ---------- الطلاب: «انتساب» بجانب «استضافة» + ترتيب شاشة الطلاب والنقل ----------
+(() => {
+  const ENR = 'انتساب';
+  const isEnr = s => String(s?.note || '').includes(ENR);
+  // 1) بطاقة الطالب: زر «انتساب» مع «استضافة» + سطر يوضح الفرق
+  const card = A.studentCard;
+  A.studentCard = async code => {
+    await card(code);
+    const inp = document.getElementById('esN'); if (!inp) return;
+    inp.placeholder = 'مثال: استضافة أو انتساب';
+    const chips = inp.closest('label')?.nextElementSibling;
+    if (chips && chips.classList.contains('chips') && ![...chips.querySelectorAll('button')].some(b => b.textContent.trim() === ENR)) {
+      const b = document.createElement('button'); b.className = 'chip'; b.type = 'button'; b.textContent = ENR;
+      b.onclick = () => { inp.value = ENR; };
+      const first = chips.querySelector('button'); first ? first.after(b) : chips.prepend(b);
+      const h = document.createElement('p'); h.className = 'hint'; h.style.margin = '-6px 0 12px';
+      h.textContent = 'استضافة: طالب من مدرسة أخرى يداوم عندنا. انتساب: يحضر الامتحانات فقط (الشهرية ونصف السنة وآخر السنة)، فلا يظهر له زر غياب في تسجيل الغياب اليومي.';
+      chips.after(h);
+    }
+    const mv = document.querySelector('#modal button[onclick^="A.moveStu("]') || document.querySelector('button[onclick^="A.moveStu("]');
+    if (mv) mv.innerHTML = icon('swap', 'sm') + 'نقل إلى صف أو شعبة أخرى (يبقى الكود والدرجات)';
+  };
+  // 2) تسجيل الغياب اليومي: طالب الانتساب بدون زر غياب
+  const markAtt = root => {
+    (root || document).querySelectorAll('button.att:not([data-enr])').forEach(btn => {
+      btn.dataset.enr = '0';
+      const row = btn.closest('.gr'); if (!row) return;
+      const tagged = [...row.querySelectorAll('.nm .tag')].some(t => t.textContent.includes(ENR));
+      if (!tagged) return;
+      btn.dataset.enr = '1'; btn.classList.remove('on'); btn.disabled = true; btn.textContent = ENR;
+      btn.title = 'طالب انتساب: يحضر الامتحانات فقط';
+    });
+  };
+  new MutationObserver(() => { if (document.querySelector('button.att:not([data-enr])')) markAtt(); })
+    .observe(document.documentElement, { childList: true, subtree: true });
+  const tog = A.toggleAtt;
+  A.toggleAtt = c => { if (c?.dataset?.enr === '1') return toast('طالب انتساب: لا يُسجّل غيابه اليومي'); return tog(c); };
+  // 3) شاشة الطلاب: أزرار أوضح + فرز سريع (الكل / استضافة / انتساب / غير مستمر)
+  const kinds = l => {
+    const c = { all: l.length, host: 0, enr: 0, off: 0 };
+    for (const s of l) {
+      const n = String(s.note || '');
+      if (n.includes('استضافة')) c.host++;
+      if (n.includes(ENR)) c.enr++;
+      if (s.status && s.status !== 'مستمر') c.off++;
+    }
+    return c;
+  };
+  const match = (s, f) => f === 'host' ? String(s.note || '').includes('استضافة') : f === 'enr' ? isEnr(s) : f === 'off' ? !!(s.status && s.status !== 'مستمر') : true;
+  A.stuKind = k => { S.stuKind = k; stuRender(); };
+  const sr = stuRender;
+  stuRender = function () {
+    sr();
+    const list = $('#stuList'); if (!list) return;
+    let bar = $('#stuKinds');
+    const searching = !!(S.sq || '').trim();
+    if (S.sqAll || searching) { bar?.remove(); return; }
+    const all = S.stuSec || [], c = kinds(all);
+    if (!c.host && !c.enr && !c.off) { bar?.remove(); S.stuKind = ''; return; }
+    if (!bar) { bar = document.createElement('div'); bar.id = 'stuKinds'; bar.className = 'chips'; bar.style.margin = '8px 2px 4px'; list.before(bar); }
+    const k = S.stuKind || '';
+    const items = [['', 'الكل', c.all], ['host', 'استضافة', c.host], ['enr', ENR, c.enr], ['off', 'غير مستمر', c.off]].filter(x => x[0] === '' || x[2]);
+    if (!items.some(x => x[0] === k)) S.stuKind = '';
+    bar.innerHTML = items.map(([id, t, n]) => `<button class="chip ${(S.stuKind || '') === id ? 'on' : ''}" onclick="A.stuKind('${id}')">${t} (${n})</button>`).join('');
+    if (S.stuKind) {
+      const by = new Map(all.map(s => [s.code, s])); let i = 0;
+      list.querySelectorAll('button.li[onclick^="A.studentCard("]').forEach(b => {
+        const code = (b.getAttribute('onclick').match(/'([^']+)'/) || [])[1];
+        const ok = match(by.get(code), S.stuKind);
+        b.style.display = ok ? '' : 'none';
+        if (ok) { const num = b.querySelector('.num'); if (num) num.textContent = ++i; }
+      });
+      $('#stuN').textContent = `${i} من ${all.length}`;
+    }
+  };
+  const stu = ADM.students;
+  ADM.students = async c => {
+    await stu(c);
+    const add = c.querySelector('button[onclick^="A.addStudent("]'); const box = add?.closest('.btns');
+    if (box) {
+      box.classList.add('stu-acts');
+      const sel = box.querySelector('button[onclick^="A.selOpen("]');
+      if (sel) sel.innerHTML = icon('swap', 'sm') + 'نقل أو حذف مجموعة';
+    }
+  };
+  const st = document.createElement('style'); st.id = 'stu-tidy-css';
+  st.textContent = '.stu-acts{display:grid!important;grid-template-columns:1fr 1fr;gap:8px}.stu-acts .btn{width:100%;margin:0;justify-content:center;white-space:normal;line-height:1.3}'
+    + 'button.att[data-enr="1"]{opacity:.75;background:var(--soft);color:var(--mut);border-style:dashed;cursor:default;font-size:12px}';
+  document.head.appendChild(st);
+})();
 boot(); </script> </body> </html> 
