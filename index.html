@@ -480,4 +480,51 @@ A.tileReset = () => { S.tileEdit = 0; refresh(); };
     + 'button.att[data-enr="1"]{opacity:.75;background:var(--soft);color:var(--mut);border-style:dashed;cursor:default;font-size:12px}';
   document.head.appendChild(st);
 })();
+// ---------- السلوك: ثلاث أيقونات متساوية (ملاحظة إيجابية، ملاحظة سلبية، منح شهادة تقديرية) ----------
+IC.thumbup = '<path d="M7 10v11H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM7 10l4-7a2.5 2.5 0 0 1 3 3l-1 4h5.5a2 2 0 0 1 2 2.4l-1.5 7A2 2 0 0 1 17 21H7"/>';
+IC.thumbdown = '<path d="M17 14V3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1zM17 14l-4 7a2.5 2.5 0 0 1-3-3l1-4H5.5a2 2 0 0 1-2-2.4l1.5-7A2 2 0 0 1 7 3h10"/>';
+IC.award = '<circle cx="12" cy="9" r="6"/><path d="m8.5 14-1.5 8 5-3 5 3-1.5-8"/><path d="m12 6 .9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2L9.1 8.1l2-.3z"/>';
+A.behaviorFor = async code => {
+  const e = (await sectionStudents(S.pick.cls, S.pick.sec)).find(f => f.code === code);
+  if (!e) return;
+  S.bh = { code, kind: '' };
+  const prev = (e.behavior || []).slice().reverse().slice(0, 10);
+  const tile = (id, cls, ic, label, on) => '<button type="button" class="bh3t" ' + (id ? 'id="' + id + '" ' : '') + 'onclick="' + on + '"><span class="tic tc-' + cls + '">' + icon(ic) + '</span><span>' + label + '</span></button>';
+  openModal(e.name, '<div class="bh3">'
+    + tile('bkP', 'green', 'thumbup', 'ملاحظة إيجابية', "A.bhKind('+')")
+    + tile('bkN', 'red', 'thumbdown', 'ملاحظة سلبية', "A.bhKind('-')")
+    + tile('', 'amber', 'award', 'منح شهادة تقديرية', "A.closeModal();A.certOpen('" + code + "')")
+    + '</div><p class="muted small" id="bhHint" style="margin:10px 2px 0;text-align:center">اختر نوع الملاحظة أو امنح الطالب شهادة تقديرية.</p>'
+    + '<div id="bhForm" style="display:none;margin-top:12px"><div class="chips" id="bhChips"></div>'
+    + '<label class="f" style="margin-top:12px"><span id="bhLbl">نص الملاحظة</span><textarea class="in" id="bhTxt" style="min-height:90px"></textarea></label>'
+    + '<button class="btn pri block" id="bhBtn" onclick="A.saveBehavior()">' + icon('check', 'sm') + 'حفظ وإرسال لولي الأمر</button></div>'
+    + (prev.length ? '<div class="sec-t">الملاحظات السابقة</div>' + prev.map(f => '<div class="li"><span class="tag ' + (f.kind === '+' ? 'ok' : 'bad') + '">' + (f.kind === '+' ? 'إيجابية' : 'سلبية') + '</span><div class="t"><b style="font-weight:500">' + esc(f.text) + '</b><small>' + fmtDate(f.at) + ' · ' + esc(f.by || '') + '</small></div></div>').join('') : ''));
+};
+A.bhKind = k => {
+  if (!S.bh) return;
+  S.bh.kind = k;
+  $('#bkP')?.classList.toggle('on', k === '+');
+  $('#bkN')?.classList.toggle('on', k === '-');
+  const form = $('#bhForm'); if (!form) return;
+  form.style.display = '';
+  const hint = $('#bhHint'); if (hint) hint.style.display = 'none';
+  const lbl = $('#bhLbl'); if (lbl) lbl.textContent = k === '+' ? 'نص الملاحظة الإيجابية' : 'نص الملاحظة السلبية';
+  $('#bhChips').innerHTML = (k === '+' ? POS_PHRASES : NEG_PHRASES).map(t => '<button class="chip" onclick="A.bhPhrase(this)">' + esc(t) + '</button>').join('');
+};
+(() => {
+  const st = document.createElement('style'); st.id = 'bh3-css';
+  st.textContent = '.bh3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}'
+    + '.bh3t{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:92px;padding:10px 4px 8px;border-radius:16px;'
+    + 'border:1.5px solid color-mix(in srgb,var(--line) 80%,transparent);background:var(--card);box-shadow:0 1px 1px rgba(15,40,35,.04),0 4px 14px rgba(15,40,35,.07);'
+    + 'cursor:pointer;text-align:center;font-size:12.5px;font-weight:700;line-height:1.3;color:var(--ink);transition:transform .12s ease,border-color .12s ease,background .12s ease}'
+    + '.bh3t:active{transform:scale(.95)}'
+    + '.bh3t .tic{width:40px;height:40px;border-radius:13px}.bh3t .tic .ic{width:22px;height:22px;stroke-width:1.9;color:inherit}'
+    + '.bh3t>span:last-child{overflow-wrap:anywhere}'
+    + '.bh3t.on{border-color:var(--tf);background:color-mix(in srgb,var(--tb) 55%,var(--card))}'
+    + '#bkP{--tb:#EAF3DE;--tf:#3B6D11}#bkN{--tb:#FCEBEB;--tf:#A32D2D}'
+    + ':root[data-theme=dark] #bkP{--tb:#27500A;--tf:#C0DD97}:root[data-theme=dark] #bkN{--tb:#791F1F;--tf:#F7C1C1}'
+    + '@media (prefers-color-scheme:dark){:root:not([data-theme]) #bkP{--tb:#27500A;--tf:#C0DD97}:root:not([data-theme]) #bkN{--tb:#791F1F;--tf:#F7C1C1}}'
+    + ':root[data-theme=dark] .bh3t{box-shadow:0 1px 2px rgba(0,0,0,.3)}';
+  document.head.appendChild(st);
+})();
 boot(); </script> </body> </html> 
