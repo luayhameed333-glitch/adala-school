@@ -6,9 +6,14 @@
   (function(){ var q; try { Object.defineProperty(window, 'qrcode', { configurable: true, enumerable: true,
     get: function(){ return q; },
     set: function(v){ q = v; try { if (v && v.stringToBytesFuncs && v.stringToBytesFuncs['UTF-8']) v.stringToBytes = v.stringToBytesFuncs['UTF-8']; } catch(e){} } }); } catch(e){} })();
+  var startQ = new URLSearchParams(location.search), startHref = location.href;
+  var startCode = (startQ.get('code') || '').replace(/[^0-9٠-٩]/g, '');
   var ua = navigator.userAgent || '';
   var isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   var isAndroid = !isIOS && /Android/i.test(ua);
+  /* للمعاينة فقط: ?tkdev=android أو ?tkdev=ios */
+  var tkdev = startQ.get('tkdev'); try { if (tkdev) sessionStorage.setItem('tk_dev', tkdev); tkdev = sessionStorage.getItem('tk_dev'); } catch(e){}
+  if (tkdev === 'ios') { isIOS = true; isAndroid = false; } else if (tkdev === 'android') { isIOS = false; isAndroid = true; }
   var bip = null;
   function ls(k, v){ try{ if(v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); }catch(e){ return null; } }
   function ss(k, v){ try{ if(v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); }catch(e){ return null; } }
@@ -20,7 +25,7 @@
     } catch(e){}
     return ss('tk_in_apk') === '1';
   }
-  window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); bip = e; place(); });
+  window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); bip = e; place(); try { guide(); } catch(x){} });
   window.addEventListener('appinstalled', function(){ bip = null; ls('tk_pwa_installed', '1'); place(); });
 
   var css = '.tk-inst{display:flex;align-items:center;gap:12px;width:100%;max-width:440px;margin:12px auto 0;padding:12px 14px;border:0;border-radius:16px;background:linear-gradient(135deg,var(--gold,#c9a227),#e2c25a);color:#1d2140;font:inherit;text-align:right;cursor:pointer;box-shadow:0 6px 16px rgba(201,162,39,.28)}.tk-inst.tk-v{margin:0 auto 12px}'
@@ -115,15 +120,17 @@
   }
 
   var queued = false;
-  function soon(){ if (queued) return; queued = true; requestAnimationFrame(function(){ queued = false; place(); }); }
+  function soon(){ if (queued) return; queued = true; requestAnimationFrame(function(){ queued = false; place(); try { guide(); } catch(e){} }); }
   /* الآيفون: أيقونة الشاشة الرئيسية تفتح نفس رابط الطالب/المدرسة (تخزين الآيفون للتطبيق منفصل عن Safari) */
   function iosStart(){
     if (!isIOS || installed()) return;
     try {
       /* بدون manifest، Safari يحفظ الرابط الحالي نفسه للأيقونة، فتفتح على مدرسة/طالب ولي الأمر */
       var link = document.querySelector('link[rel="manifest"]'); if (link) link.remove();
-      var u = new URL(location.href), q = u.searchParams;
-      if (!q.get('s') && !q.get('code') && !q.get('j')) { var sc = ls('tk_school'); if (sc) { q.set('s', sc); history.replaceState(history.state, '', u.pathname + '?' + q.toString() + u.hash); } }
+      var u = new URL(location.href), q = new URLSearchParams();
+      ['s', 'code', 'j'].forEach(function(k){ var v = u.searchParams.get(k) || startQ.get(k); if (v) q.set(k, v); });
+      if (!q.get('s') && !q.get('code') && !q.get('j')) { var sc = ls('tk_school'); if (sc) q.set('s', sc); }
+      if (q.toString() && u.search !== '?' + q.toString()) history.replaceState(history.state, '', u.pathname + '?' + q.toString());
       if (!document.querySelector('meta[name="apple-mobile-web-app-capable"]')) {
         var a = document.createElement('meta'); a.name = 'apple-mobile-web-app-capable'; a.content = 'yes'; document.head.appendChild(a);
         var t = document.createElement('meta'); t.name = 'apple-mobile-web-app-title'; t.content = 'تكامل'; document.head.appendChild(t);
@@ -131,12 +138,137 @@
     } catch(e){}
   }
 
+
+  /* ===== دليل رابط الطالب: قبل الدرجات، ثبّت التطبيق ثم فعّل الإشعارات (مع خيار المتابعة بالمتصفح) ===== */
+  var inApp = /FBAN|FBAV|FB_IAB|Instagram|Line\/|Snapchat|Telegram|WhatsApp|; wv\)/i.test(ua);
+  var iosSafari = isIOS && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|YaBrowser|DuckDuckGo|GSA\/|FBAN|FBAV|Instagram|Line\/|Snapchat|Telegram|WhatsApp/i.test(ua);
+  var gPhase = '', gTimer = null;
+  var gcss = '#tk-guide{position:fixed;inset:0;z-index:99998;background:var(--bg,#f4f6f6);overflow:auto;direction:rtl;font-family:inherit;line-height:1.8;color:var(--ink,#14302b)}'
+    + '#tk-guide .g-in{max-width:480px;margin:0 auto;padding:22px 18px calc(24px + env(safe-area-inset-bottom))}'
+    + '#tk-guide .g-top{text-align:center;margin-bottom:14px}#tk-guide .g-top img{width:64px;height:64px;border-radius:18px;box-shadow:0 4px 14px rgba(0,0,0,.12)}'
+    + '#tk-guide h2{margin:10px 0 4px;font-size:20px}#tk-guide .g-sub{margin:0;color:var(--mut,#5d736f);font-size:14.5px}'
+    + '#tk-guide .g-steps{display:flex;gap:8px;margin:16px 0}#tk-guide .g-st{flex:1;text-align:center;font-size:13px;padding:8px 4px;border-radius:12px;background:var(--soft,#e8eeed);color:var(--mut,#5d736f)}#tk-guide .g-st.on{background:var(--pri,#0f4c5c);color:#fff;font-weight:700}#tk-guide .g-st.ok{background:#d9f2e3;color:#13633a}'
+    + '#tk-guide .g-card{background:var(--card,#fff);border-radius:18px;padding:16px;box-shadow:0 4px 18px rgba(0,0,0,.06)}'
+    + '#tk-guide ol{list-style:none;margin:6px 0 0;padding:0;counter-reset:s}#tk-guide li{position:relative;padding:9px 42px 9px 2px;border-top:1px solid var(--line,#dde5e3);counter-increment:s;font-size:15px}#tk-guide li:first-child{border-top:0}'
+    + '#tk-guide li:before{content:counter(s);position:absolute;right:2px;top:9px;width:28px;height:28px;border-radius:50%;background:var(--pri,#0f4c5c);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:14px}'
+    + '#tk-guide .tk-ic{display:inline-block;vertical-align:-5px;width:21px;height:21px;color:#0a7aff}'
+    + '#tk-guide .g-b{display:block;width:100%;box-sizing:border-box;text-align:center;text-decoration:none;border:0;border-radius:14px;padding:14px;font:inherit;font-size:17px;font-weight:700;cursor:pointer;margin-top:12px;background:linear-gradient(135deg,var(--gold,#c9a227),#e2c25a);color:#1d2140}'
+    + '#tk-guide .g-b.g-2{background:var(--pri,#0f4c5c);color:#fff;font-size:15.5px}'
+    + '#tk-guide .g-note{background:#fff6dd;color:#5b4300;border-radius:12px;padding:9px 12px;font-size:13.5px;margin:10px 0 0}'
+    + '#tk-guide .g-ok{background:#e3f5ea;color:#13633a;border-radius:12px;padding:10px 12px;font-size:14.5px;margin:10px 0 0}'
+    + '#tk-guide .g-skip{display:block;margin:18px auto 0;background:none;border:0;color:var(--mut,#5d736f);font:inherit;font-size:13.5px;text-decoration:underline;cursor:pointer;visibility:hidden}#tk-guide .g-skip.vis{visibility:visible}';
+  var ICON_BELL = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-4px"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>';
+
+  function gIcon(){ var l = document.querySelector('link[rel="apple-touch-icon"]'); return l ? l.href : 'icon-192.png'; }
+  function gShow(phase, body, skipText){
+    gPhase = phase;
+    var o = document.getElementById('tk-guide');
+    if (!o) { o = document.createElement('div'); o.id = 'tk-guide'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); document.body.appendChild(o); }
+    var a = phase === 'A', done = phase === 'B';
+    o.innerHTML = '<div class="g-in"><div class="g-top"><img src="' + gIcon() + '" alt=""><h2>' + (a ? 'قبل ما تشوف درجات الطالب' : 'آخر خطوة: فعّل الإشعارات') + '</h2>'
+      + '<p class="g-sub">' + (a ? 'ثبّت تطبيق تكامل على هاتفك وفعّل الإشعارات، حتى توصلك الدرجات والغياب أول بأول وما يضيع منك الرابط.' : 'حتى توصلك درجات الطالب وغياباته وتبليغات المدرسة حتى لو كان التطبيق مسدود.') + '</p></div>'
+      + '<div class="g-steps"><div class="g-st ' + (a ? 'on' : 'ok') + '">١. ثبّت التطبيق' + (done ? ' ✓' : '') + '</div><div class="g-st ' + (a ? '' : 'on') + '">٢. فعّل الإشعارات</div></div>'
+      + '<div class="g-card">' + body + '</div>'
+      + '<button type="button" class="g-skip" data-g="skip">' + skipText + '</button></div>';
+    clearTimeout(gTimer);
+    gTimer = setTimeout(function(){ var k = o.querySelector('.g-skip'); if (k) k.classList.add('vis'); }, 5000);
+  }
+  function gClose(){ clearTimeout(gTimer); var o = document.getElementById('tk-guide'); if (o) o.remove(); gPhase = ''; }
+
+  function gInstallBody(){
+    if (isIOS) {
+      if (!iosSafari) return '<div class="g-note" style="margin-top:0">التثبيت بالآيفون يشتغل من متصفح <b>Safari</b> فقط (البوصلة الزرقاء). انسخ الرابط وافتحه بـ Safari.</div>'
+        + '<button type="button" class="g-b" data-g="copy">نسخ الرابط</button>';
+      return '<ol><li>اضغط زر <b>المشاركة</b> ' + ICON_SHARE + ' أسفل الشاشة. إذا ما شفته، اضغط <b>⋯</b> وبعدها <b>مشاركة</b>.</li>'
+        + '<li>انزل بالقائمة واختار <b>إضافة إلى الشاشة الرئيسية</b> ' + ICON_ADD + '</li>'
+        + '<li>اضغط <b>إضافة</b>، وبعدها افتح أيقونة <b>تكامل</b> من شاشتك. هناك تفعّل الإشعارات وتشوف الدرجات.</li></ol>';
+    }
+    if (inApp) {
+      var u = new URL(startHref);
+      var intent = 'intent://' + u.host + u.pathname + u.search + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(startHref) + ';end';
+      return '<p style="margin:0">إنت فاتح الرابط من داخل تطبيق ثاني. افتحه بمتصفح Chrome حتى تكدر تثبّت التطبيق.</p>'
+        + '<a class="g-b" href="' + intent + '">افتح بمتصفح Chrome</a>'
+        + '<a class="g-b g-2" href="' + apk() + '" target="_blank" rel="noopener">أو حمّل ملف التطبيق</a>';
+    }
+    if (bip) return '<p style="margin:0">ضغطة وحدة وتصير أيقونة تكامل على شاشتك الرئيسية مثل أي تطبيق.</p>'
+      + '<button type="button" class="g-b" data-g="install">ثبّت التطبيق الآن</button>';
+    return '<ol><li>من قائمة المتصفح <b>⋮</b> فوق، اختار <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>.</li>'
+      + '<li>أو حمّل ملف التطبيق من الزر الجاي وثبّته.</li></ol>'
+      + '<a class="g-b" href="' + apk() + '" target="_blank" rel="noopener">تحميل التطبيق</a>'
+      + '<div class="g-note">إذا التطبيق مثبّت عندك من قبل، افتحه من شاشتك الرئيسية.</div>';
+  }
+  function gInstalledBody(){
+    return '<div class="g-ok" style="margin-top:0">✓ تم تثبيت التطبيق.</div>'
+      + '<p style="margin:10px 0 0">افتح أيقونة <b>تكامل</b> من شاشتك الرئيسية، وراح يطلب منك تفعيل الإشعارات.</p>'
+      + '<button type="button" class="g-b g-2" data-g="skip">أو أكمل هنا</button>';
+  }
+  function gPushBody(){
+    var denied = false; try { denied = Notification.permission === 'denied'; } catch(e){}
+    if (denied) return '<div class="g-note" style="margin-top:0">الإشعارات ممنوعة بهذا الهاتف. حتى تفعّلها:</div>'
+      + '<ol>' + (installed() ? '<li>افتح <b>الإعدادات</b> بالهاتف ← <b>' + (isIOS ? 'الإشعارات' : 'التطبيقات') + '</b> ← <b>تكامل</b>.</li>' : '<li>اضغط رمز القفل 🔒 يم الرابط فوق ← <b>الأذونات</b> أو <b>إعدادات الموقع</b>.</li>')
+      + '<li>شغّل <b>الإشعارات</b> وارجع للتطبيق.</li></ol>'
+      + '<button type="button" class="g-b g-2" data-g="skip">متابعة للدرجات</button>';
+    return '<p style="margin:0">اضغط الزر، وبعدها اختار <b>سماح</b> بالرسالة اللي تطلع.</p>'
+      + '<button type="button" class="g-b" data-g="push">' + ICON_BELL + ' فعّل الإشعارات</button>';
+  }
+
+  function guide(){
+    if (!isIOS && !isAndroid) return;
+    if (gPhase === 'A2') return;
+    /* الخطوة ١: رابط الطالب مفتوح بالمتصفح */
+    if (startCode && !installed() && !ss('tk_g_a')) {
+      if (isIOS) iosStart();
+      var key = bip ? 'Ab' : 'A', o = document.getElementById('tk-guide');
+      if (gPhase !== 'A' || !o || o.getAttribute('data-k') !== key) {
+        gShow('A', gInstallBody(), 'أكمل بالمتصفح بدون تثبيت');
+        document.getElementById('tk-guide').setAttribute('data-k', key);
+      }
+      return;
+    }
+    /* الخطوة ٢: الإشعارات، لما زر التفعيل مال التطبيق يكون ظاهر بصفحة الطالب */
+    if (document.getElementById('pushBtn') && !ss('tk_g_b')) {
+      if (gPhase !== 'B') gShow('B', gPushBody(), 'لاحقاً');
+      return;
+    }
+    if (gPhase === 'A' || gPhase === 'B') gClose();
+  }
+
+  document.addEventListener('click', function(e){
+    var t = e.target && e.target.closest && e.target.closest('#tk-guide [data-g]'); if (!t) return;
+    var g = t.getAttribute('data-g');
+    if (g === 'skip') { e.preventDefault(); ss(gPhase === 'B' ? 'tk_g_b' : 'tk_g_a', '1'); gClose(); guide(); }
+    else if (g === 'install' && bip) {
+      e.preventDefault(); var ev = bip; bip = null; ev.prompt();
+      (ev.userChoice || Promise.resolve({})).then(function(r){
+        if (r && r.outcome === 'accepted') { ls('tk_pwa_installed', '1'); gPhase = 'A2'; gShow('A2', gInstalledBody(), 'أكمل بالمتصفح'); }
+        else { gPhase = ''; guide(); }
+        place();
+      });
+    }
+    else if (g === 'push') {
+      e.preventDefault();
+      var pb = document.getElementById('pushBtn'); if (pb) pb.click();
+      var n = 0, iv = setInterval(function(){
+        n++;
+        var p = 'default'; try { p = Notification.permission; } catch(x){}
+        if (!document.getElementById('pushBtn')) { clearInterval(iv); gClose(); return; }
+        if (p === 'denied') { clearInterval(iv); gShow('B', gPushBody(), 'لاحقاً'); return; }
+        if (n > 40) clearInterval(iv);
+      }, 500);
+    }
+    else if (g === 'copy') {
+      e.preventDefault();
+      var done = function(){ t.textContent = '✓ انتسخ، افتحه بـ Safari'; };
+      try { navigator.clipboard.writeText(startHref).then(done, function(){ prompt('انسخ الرابط:', startHref); }); } catch(x){ prompt('انسخ الرابط:', startHref); }
+    }
+  });
+
   document.addEventListener('click', function(e){ var b = e.target && e.target.closest && e.target.closest('.tk-inst'); if (b) { e.preventDefault(); if (isIOS) iosStart(); onClick(); } });
 
   function start(){
-    var st = document.createElement('style'); st.id = 'tk-install-css'; st.textContent = css; document.head.appendChild(st);
+    var st = document.createElement('style'); st.id = 'tk-install-css'; st.textContent = css + gcss; document.head.appendChild(st);
     new MutationObserver(soon).observe(document.body, { childList: true, subtree: true });
-    place();
+    place(); try { guide(); } catch(e){}
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
