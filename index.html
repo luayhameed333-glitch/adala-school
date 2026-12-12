@@ -527,4 +527,24 @@ A.bhKind = k => {
     + ':root[data-theme=dark] .bh3t{box-shadow:0 1px 2px rgba(0,0,0,.3)}';
   document.head.appendChild(st);
 })();
+// ---------- تحديد مجموعة طلاب: يبدأ على الشعبة المفتوحة + زر طباعة أوضح ----------
+(() => {
+  const open = A.selOpen;
+  A.selOpen = () => {
+    const p = S.pick || {};
+    S.selF = { c: p.cls || '*', s: p.cls && p.sec ? p.sec : '*', d: 0, q: '' };
+    return open();
+  };
+  const sec = selSection;
+  selSection = async function (e) {
+    await sec(e);
+    const pb = e.querySelector('.sticky-act button[onclick^="A.selPrint("]');
+    if (pb) pb.innerHTML = icon('print', 'sm') + 'طباعة الكودات';
+    if (!e.querySelector('#selHow')) {
+      const h = document.createElement('p'); h.id = 'selHow'; h.className = 'hint'; h.style.margin = '0 2px 8px';
+      h.textContent = 'أشّر على الطلاب (تكدر تغيّر الصف والشعبة وتكمل التأشير، يبقى المحدد محفوظ)، وبعدين اختار: طباعة الكودات أو نقل أو حذف.';
+      e.querySelector('#selList')?.before(h);
+    }
+  };
+})();
 boot(); </script> </body> </html> 
