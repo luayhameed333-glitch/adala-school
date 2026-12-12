@@ -679,4 +679,178 @@ A.bhKind = k => {
     }
   };
 })();
+// ---------- الحضور والغياب: حالة «مجاز» بجانب الحاضر والغائب (الإجازة تنحفظ بـ leaves ولا تنحسب غياب) ----------
+(() => {
+  const LV = 'مجاز';
+  // 1) الأسماء
+  const tl = (l, k, t) => { const x = l.find(r => r[0] === k); if (x) x[2] = t; };
+  tl(ADMIN_TILES, 'absence', 'الحضور والغياب');
+  tl(TEACHER_TILES, 'absence', 'الحضور والغياب');
+  if (AB_TABS[0]) AB_TABS[0][1] = 'تسجيل الحضور والغياب';
+  PERMS.attendance = 'الحضور والغياب والسلوك';
+  const lvOf = s => Array.isArray(s?.leaves) ? s.leaves : [];
+  const lvTxt = (s, d, subj) => subj
+    ? 'تم تسجيل الطالب ' + firstName(s.name) + ' مجازاً يوم ' + dayName(d) + ' ' + fmtISO(d) + ' في درس ' + subj + ' (إجازة، لا تُحسب غياباً)'
+    : 'تم تسجيل الطالب ' + firstName(s.name) + ' مجازاً عن الدوام يوم ' + dayName(d) + ' ' + fmtISO(d) + ' (إجازة، لا تُحسب غياباً)';
+  // 2) شاشة التسجيل: الزر يتنقل حاضر ← غائب ← مجاز
+  const sec = absenceSection;
+  absenceSection = async c => {
+    await sec(c);
+    const f = S.pick || {};
+    if (!f.cls || !c.querySelector('#absBtn')) return;
+    const subj = f.asubj || '';
+    const list = await sectionStudents(f.cls, f.sec);
+    const rows = [...c.querySelectorAll('.gr')];
+    if (rows.length !== list.length) return;
+    rows.forEach((row, i) => {
+      const s = list[i], lv = lvOf(s);
+      if (lv.length) {
+        const sm = row.querySelector('.nm small'); if (sm) sm.insertAdjacentHTML('beforeend', ' · مجاز: ' + lv.length);
+      }
+      if (!lv.some(q => q.d === f.date && (q.subj || '') === subj)) return;
+      const b = row.querySelector('button.att');
+      if (b) b.outerHTML = '<span class="tag lvt">مسجّل مجاز</span>';
+    });
+    const hd = [...c.querySelectorAll('span.muted.small')].find(x => x.textContent.includes('الغائب فقط')); if (hd) hd.textContent = 'اضغط على الطالب: مرة غائب، مرتين مجاز';
+    const bt = c.querySelector('#absBtn'); if (bt) bt.innerHTML = icon('check', 'sm') + 'حفظ وإرسال الحضور والغياب';
+  };
+  TCH.absence = absenceSection;
+  const tog = A.toggleAtt;
+  A.toggleAtt = c => {
+    if (c?.dataset?.enr === '1') return tog(c);
+    if (c.classList.contains('on')) { c.classList.remove('on'); c.classList.add('lv'); c.textContent = LV; }
+    else if (c.classList.contains('lv')) { c.classList.remove('lv'); c.textContent = 'حاضر'; }
+    else { c.classList.add('on'); c.textContent = 'غائب'; }
+  };
+  A.saveAbsence = () => busy('#absBtn', async () => {
+    const e = S.pick, f = e.asubj || '', g = e.date;
+    const ab = $$('.att.on').map(n => n.dataset.code), lv = $$('.att.lv').map(n => n.dataset.code);
+    if (!ab.length && !lv.length) return toast('لم يتم تأشير أي طالب غائب أو مجاز');
+    const st = await sectionStudents(e.cls, e.sec), j = [], k = now(), m = [];
+    for (const n of ab) {
+      const o = st.find(w => w.code === n); if (!o) continue;
+      const q = f ? `تم تسجيل غياب الطالب ${firstName(o.name)} يوم ${dayName(g)} ${fmtISO(g)} في درس ${f}` : `تم تسجيل غياب الطالب ${firstName(o.name)} عن الدوام الرسمي يوم ${dayName(g)} ${fmtISO(g)}`;
+      const u = [feedItem('absence', q, { d: g, subj: f })];
+      m.push({ code: n, body: q });
+      const v = (o.absences || []).length + 1;
+      if (v === absLimit()) u.push(feedItem('warn', `تنبيه: غياب الطالب ${firstName(o.name)} وصل ${v} مرات، يرجى متابعة دوامه`));
+      j.push({ op: 'update', c: 'students', id: n, data: { absences: UNION({ d: g, subj: f, by: S.me.name, at: k }), feed: UNION(...u), upd: k } });
+      if (v >= absLimit()) j.push({ op: 'set', c: 'alerts', id: n, data: { code: n, name: o.name, cls: o.cls, sec: o.sec, count: v, at: k } });
+    }
+    for (const n of lv) {
+      const o = st.find(w => w.code === n); if (!o) continue;
+      const q = lvTxt(o, g, f);
+      m.push({ code: n, body: q });
+      j.push({ op: 'update', c: 'students', id: n, data: { leaves: UNION({ d: g, subj: f, by: S.me.name, at: k }), feed: UNION(feedItem('absence', q, { d: g, subj: f, lv: 1 })), upd: k } });
+    }
+    await DB.batch(j);
+    dropCache();
+    pushItems(m);
+    if (ab.length) await log('تسجيل غياب', `${clsName(e.cls)} ${e.sec} - ${g} - ${ab.length} طالب`);
+    if (lv.length) await log('تسجيل مجاز', `${clsName(e.cls)} ${e.sec} - ${g} - ${lv.length} طالب`);
+    toast([ab.length ? `${ab.length} غياب` : '', lv.length ? `${lv.length} مجاز` : ''].filter(Boolean).join(' و') + ' تم تسجيله ووصل إلى أولياء الأمور', 'ok');
+    refresh();
+  });
+  // 3) بطاقة الطالب (الإدارة): سجل الإجازات + تحويل غياب إلى مجاز
+  A.delAbs = (c, e, f) => busy(null, async () => {
+    if (!(await confirmBox('حذف هذا الغياب؟', { ok: 'حذف', danger: true }))) return;
+    const g = await DB.get('students', c);
+    const h = (g.absences || []).filter(j => j.d !== e || (j.subj || '') !== f);
+    const i = (g.feed || []).filter(j => j.type !== 'absence' || j.lv || j.d !== e || (j.subj || '') !== f);
+    await DB.update('students', c, { absences: h, feed: i, upd: now() });
+    if (h.length < absLimit()) await DB.del('alerts', c).catch(() => {});
+    dropCache();
+    await log('حذف غياب', `${g.name} - ${e}`);
+    toast('تم الحذف');
+    A.studentCard(c);
+  });
+  A.absToLeave = (c, e, f) => busy(null, async () => {
+    if (!(await confirmBox('تحويل هذا الغياب إلى مجاز؟ ما ينحسب غياب ويوصل تبليغ لولي الأمر.', { ok: 'تحويل' }))) return;
+    const g = await DB.get('students', c); if (!g) return;
+    const old = (g.absences || []).find(j => j.d === e && (j.subj || '') === f);
+    const h = (g.absences || []).filter(j => j.d !== e || (j.subj || '') !== f);
+    const q = lvTxt(g, e, f);
+    const i = (g.feed || []).filter(j => j.type !== 'absence' || j.lv || j.d !== e || (j.subj || '') !== f);
+    i.push(feedItem('absence', q, { d: e, subj: f, lv: 1 }));
+    const lv = lvOf(g).filter(j => j.d !== e || (j.subj || '') !== f);
+    lv.push({ d: e, subj: f, by: S.me?.name || old?.by || '', at: now() });
+    await DB.update('students', c, { absences: h, leaves: lv, feed: i, upd: now() });
+    if (h.length < absLimit()) await DB.del('alerts', c).catch(() => {});
+    dropCache();
+    pushItems([{ code: c, body: q }]);
+    await log('تحويل غياب إلى مجاز', `${g.name} - ${e}`);
+    toast('صار مجاز ووصل التبليغ لولي الأمر', 'ok');
+    A.studentCard(c);
+  });
+  A.delLeave = (c, e, f) => busy(null, async () => {
+    if (!(await confirmBox('حذف هذه الإجازة؟', { ok: 'حذف', danger: true }))) return;
+    const g = await DB.get('students', c); if (!g) return;
+    const lv = lvOf(g).filter(j => j.d !== e || (j.subj || '') !== f);
+    const i = (g.feed || []).filter(j => !(j.type === 'absence' && j.lv && j.d === e && (j.subj || '') === f));
+    await DB.update('students', c, { leaves: lv, feed: i, upd: now() });
+    dropCache();
+    await log('حذف مجاز', `${g.name} - ${e}`);
+    toast('تم الحذف');
+    A.studentCard(c);
+  });
+  const card = A.studentCard;
+  A.studentCard = async e => {
+    await card(e);
+    const box = $('#mdb'); if (!box) return;
+    box.querySelectorAll('button[onclick^="A.delAbs("]').forEach(b => {
+      if (b.previousElementSibling?.classList.contains('lvb')) return;
+      b.insertAdjacentHTML('beforebegin', '<button class="btn sm lvb" onclick="' + b.getAttribute('onclick').replace('A.delAbs(', 'A.absToLeave(').replace(/"/g, '&quot;') + '">' + LV + '</button>');
+    });
+    const s = await DB.get('students', e); const lv = lvOf(s);
+    if (!lv.length || !$('#mdb') || $('#mdb').querySelector('#lvRec')) return;
+    $('#mdb').insertAdjacentHTML('beforeend', '<div id="lvRec"><div class="sec-t">سجل الإجازات (مجاز) (' + lv.length + ')</div>'
+      + lv.slice().reverse().map(j => '<div class="li"><div class="t"><b style="font-weight:500">' + dayName(j.d) + ' ' + fmtISO(j.d) + '</b><small>' + esc(j.subj || 'دوام عام') + ' · ' + esc(j.by || '') + '</small></div>'
+        + '<span class="tag lvt">مجاز</span><button class="ib" style="color:var(--bad)" onclick="A.delLeave(\'' + e + '\',\'' + esc(j.d) + '\',\'' + esc(j.subj || '') + '\')" aria-label="حذف">' + icon('trash', 'sm') + '</button></div>').join('') + '</div>');
+  };
+  // 4) ولي الأمر: صفحة «كل الدرجات والغيابات» تعرض الإجازات
+  const vg = VIEWS.grades;
+  VIEWS.grades = async e => {
+    await vg(e);
+    const s = await DB.get('students', e).catch(() => null); const lv = lvOf(s);
+    if (!lv.length) return;
+    const h = [...document.querySelectorAll('#main .card h3')].find(x => x.textContent.includes('الغياب ('));
+    const html = '<div class="card"><h3>' + icon('calx') + 'الإجازات (مجاز) (' + lv.length + ')</h3>'
+      + lv.slice().reverse().map(t => '<div class="li"><div class="t"><b style="font-weight:500">' + dayName(t.d) + ' ' + fmtISO(t.d) + '</b><small>' + esc(t.subj || 'دوام عام') + '</small></div><span class="tag lvt">مجاز</span></div>').join('')
+      + '<p class="muted small" style="margin:6px 0 0">الإجازة ما تُحسب ضمن الغيابات.</p></div>';
+    if (h) h.closest('.card').insertAdjacentHTML('afterend', html);
+  };
+  // 5) كشف الغياب اليومي: قسم المجازين + الطباعة
+  const daily = ADM.daily;
+  ADM.daily = async c => {
+    await daily(c);
+    const l = (await allStudents()).filter(o => S.dyC === '*' || o.cls === S.dyC)
+      .map(o => ({ s: o, a: lvOf(o).filter(q => q.d === S.dyD) })).filter(o => o.a.length)
+      .sort((o, q) => S.classes.findIndex(t => t.id === o.s.cls) - S.classes.findIndex(t => t.id === q.s.cls) || String(o.s.sec).localeCompare(String(q.s.sec), 'ar') || o.s.name.localeCompare(q.s.name, 'ar'));
+    S.dyLv = l;
+    if (!l.length) return;
+    if (!c.querySelector('button[onclick="A.dyPrint()"]')) {
+      const p = c.querySelector('p.hint'); p?.insertAdjacentHTML('afterend', '<button class="btn block" style="margin-bottom:12px" onclick="A.dyPrint()">' + icon('print', 'sm') + 'طباعة كشف الغياب اليومي</button>');
+    }
+    c.insertAdjacentHTML('beforeend', '<div class="sec-t">المجازون (' + l.length + ') <small class="muted" style="font-weight:400">ما يُحسبون غياب</small></div><div class="card" style="padding:4px 14px">'
+      + l.map((v, w) => '<button class="li" style="width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:right;cursor:pointer" onclick="A.studentCard(\'' + v.s.code + '\')"><span class="num">' + (w + 1) + '</span><div class="t"><b style="font-weight:600">' + esc(v.s.name) + '</b><small>' + esc(clsName(v.s.cls)) + ' / ' + esc(v.s.sec) + ' · ' + esc(v.a.map(x => x.subj || 'دوام عام').join('، ')) + '</small></div><span class="tag lvt">مجاز</span></button>').join('') + '</div>');
+  };
+  A.dyPrint = async () => {
+    const c = S.dyRows || [], l = S.dyLv || [];
+    if (!c.length && !l.length) return;
+    let e = $('#print');
+    if (!e) { e = document.createElement('div'); e.id = 'print'; document.body.appendChild(e); }
+    e.className = '';
+    const tb = r => '<table><thead><tr><th>ت</th><th>اسم الطالب</th><th>الصف والشعبة</th><th>الدروس</th></tr></thead><tbody>' + r.map((f, g) => '<tr><td>' + (g + 1) + '</td><td>' + esc(f.s.name) + '</td><td>' + esc(clsName(f.s.cls)) + ' / ' + esc(f.s.sec) + '</td><td>' + esc(f.a.map(h => h.subj || 'دوام عام').join('، ')) + '</td></tr>').join('') + '</tbody></table>';
+    e.innerHTML = '<div class="plist"><h2>' + esc(schoolName()) + ': كشف الغياب اليومي</h2><p>' + dayName(S.dyD) + ' ' + fmtISO(S.dyD) + ' · عدد الطلاب الغائبين ' + c.length + (l.length ? ' · المجازون ' + l.length : '') + '</p>'
+      + (c.length ? tb(c) : '') + (l.length ? '<h3 style="margin:14px 0 6px">المجازون (لا يُحسبون غياباً)</h3>' + tb(l) : '') + '</div>';
+    await sleep(150);
+    window.print();
+  };
+  const st = document.createElement('style'); st.id = 'lv-css';
+  st.textContent = '.att.lv{background:#2563eb;border-color:#2563eb;color:#fff}'
+    + '.tag.lvt{background:#E6F1FB;color:#185FA5}:root[data-theme=dark] .tag.lvt{background:#0C447C;color:#B5D4F4}'
+    + '@media (prefers-color-scheme:dark){:root:not([data-theme]) .tag.lvt{background:#0C447C;color:#B5D4F4}}'
+    + '.btn.lvb{min-height:0;height:32px;padding:0 10px;font-size:12.5px;margin-inline-end:6px;border-color:#2563eb;color:#2563eb;flex:none}';
+  document.head.appendChild(st);
+})();
 boot(); </script> </body> </html> 
