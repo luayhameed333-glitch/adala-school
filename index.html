@@ -711,16 +711,21 @@ A.bhKind = k => {
       const b = row.querySelector('button.att');
       if (b) b.outerHTML = '<span class="tag lvt">مسجّل مجاز</span>';
     });
-    const hd = [...c.querySelectorAll('span.muted.small')].find(x => x.textContent.includes('الغائب فقط')); if (hd) hd.textContent = 'اضغط على الطالب: مرة غائب، مرتين مجاز';
+    // لكل طالب ثلاث خيارات ظاهرة: حاضر / غائب / مجاز
+    c.querySelectorAll('.gr button.att').forEach(b => {
+      if (b.dataset.enr === '1' || b.disabled) return;
+      if ([...(b.closest('.gr')?.querySelectorAll('.nm .tag') || [])].some(t => t.textContent.includes('انتساب'))) return;
+      b.style.display = 'none';
+      b.insertAdjacentHTML('afterend', '<div class="a3" role="group"><button type="button" class="p on" onclick="A.att3(this,\'p\')">حاضر</button><button type="button" class="a" onclick="A.att3(this,\'a\')">غائب</button><button type="button" class="l" onclick="A.att3(this,\'l\')">' + LV + '</button></div>');
+    });
+    const hd = [...c.querySelectorAll('span.muted.small')].find(x => x.textContent.includes('الغائب فقط')); if (hd) hd.textContent = 'اختر لكل طالب: حاضر أو غائب أو مجاز';
     const bt = c.querySelector('#absBtn'); if (bt) bt.innerHTML = icon('check', 'sm') + 'حفظ وإرسال الحضور والغياب';
   };
   TCH.absence = absenceSection;
-  const tog = A.toggleAtt;
-  A.toggleAtt = c => {
-    if (c?.dataset?.enr === '1') return tog(c);
-    if (c.classList.contains('on')) { c.classList.remove('on'); c.classList.add('lv'); c.textContent = LV; }
-    else if (c.classList.contains('lv')) { c.classList.remove('lv'); c.textContent = 'حاضر'; }
-    else { c.classList.add('on'); c.textContent = 'غائب'; }
+  A.att3 = (el, k) => {
+    const g = el.closest('.a3'), b = g?.previousElementSibling; if (!b || !b.classList.contains('att')) return;
+    g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === el));
+    b.classList.toggle('on', k === 'a'); b.classList.toggle('lv', k === 'l');
   };
   A.saveAbsence = () => busy('#absBtn', async () => {
     const e = S.pick, f = e.asubj || '', g = e.date;
@@ -848,6 +853,11 @@ A.bhKind = k => {
   };
   const st = document.createElement('style'); st.id = 'lv-css';
   st.textContent = '.att.lv{background:#2563eb;border-color:#2563eb;color:#fff}'
+    + '.a3{display:flex;flex:none;border:1.5px solid var(--line);border-radius:11px;overflow:hidden;background:var(--card)}'
+    + '.a3 button{min-width:48px;height:40px;padding:0 6px;border:0;border-inline-start:1px solid var(--line);background:none;font:inherit;font-size:13px;font-weight:700;color:var(--mut);cursor:pointer}'
+    + '.a3 button:first-child{border-inline-start:0}'
+    + '.a3 .p.on{background:var(--okbg);color:var(--ok)}.a3 .a.on{background:var(--bad);color:#fff}.a3 .l.on{background:#2563eb;color:#fff}'
+    + '@media (max-width:370px){.a3 button{min-width:44px;padding:0 4px;font-size:12.5px}}'
     + '.tag.lvt{background:#E6F1FB;color:#185FA5}:root[data-theme=dark] .tag.lvt{background:#0C447C;color:#B5D4F4}'
     + '@media (prefers-color-scheme:dark){:root:not([data-theme]) .tag.lvt{background:#0C447C;color:#B5D4F4}}'
     + '.btn.lvb{min-height:0;height:32px;padding:0 10px;font-size:12.5px;margin-inline-end:6px;border-color:#2563eb;color:#2563eb;flex:none}';
