@@ -1465,6 +1465,7 @@ A.bhKind = k => {
 
   /* الأيقونة الجديدة بمكان «المدرسون والمشرفون»، و«التبليغات للكادر» تنتقل داخلها */
   ADMIN_TILES.push(['faculty', 'briefcase', 'الهيئة التدريسية', 'staff'], ['members', 'user', 'أعضاء الهيئة التدريسية', 'staff']);
+  ADMIN_TILES.forEach(function(t){ if (t[0] === 'parents') t[2] = 'سجل الدخول للمنصة'; });
   TILE_C.faculty = 'green'; TILE_C.members = 'blue'; TILE_C.staff = TILE_C.staff || 'purple';
   var iS = ADMIN_FIXED_ORDER.indexOf('staff'); if (iS >= 0) ADMIN_FIXED_ORDER.splice(iS, 1, 'faculty');
   var iN = ADMIN_FIXED_ORDER.indexOf('staffnote'); if (iN >= 0) ADMIN_FIXED_ORDER.splice(iN, 1);
