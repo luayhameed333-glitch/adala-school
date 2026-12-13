@@ -1050,4 +1050,400 @@ A.bhKind = k => {
     document.body.appendChild(inp); inp.click();
   };
 })();
+/* ---------- حسابات الكادر برقم الموبايل: رمز تكتبه الإدارة، بطاقة دخول فيها QR، ورمز جديد إذا نساه المدرس ---------- */
+(function(){
+  if (typeof FireAuth === 'undefined' || typeof A === 'undefined') return;
+  var DIG = function(s){ return toEn(String(s == null ? '' : s)); };
+  var errCode = function(e){ return String(e && (e.code || e.message) || ''); };
+  var BADPW = /invalid-credential|wrong-password|user-not-found|invalid-login/i;
+  function phoneLike(s){ s = DIG(s).trim(); return /^\+?[\d\s\-()]+$/.test(s) && s.replace(/\D/g, '').length >= 7; }
+  function normPhone(s){
+    var d = DIG(s).replace(/\D/g, '');
+    if (d.indexOf('00964') === 0) d = d.slice(5); else if (d.indexOf('964') === 0 && d.length >= 12) d = d.slice(3);
+    if (/^7\d{9}$/.test(d)) d = '0' + d;
+    return d;
+  }
+  function loginId(u){ return phoneLike(u) ? normPhone(u) : String(u || '').trim().toLowerCase(); }
+  async function sha(s){
+    try { var b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return Array.prototype.map.call(new Uint8Array(b), function(x){ return x.toString(16).padStart(2, '0'); }).join(''); }
+    catch(e){ var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return 'h' + (h >>> 0).toString(16); }
+  }
+  async function hid(id){ return (await sha('tk-lg:' + id)).slice(0, 16); }
+  function lgMap(){ return (S.school && S.school.lgv) || {}; }
+  async function verOf(id){ return lgMap()[await hid(id)] || 0; }
+  var nameOf = function(id, v){ return v ? id + '-' + v : id; };
+  async function authNameFor(u){ var id = loginId(u.username); var v = typeof u.lv === 'number' ? u.lv : await verOf(id); return nameOf(id, v); }
+  async function setVer(id, v){
+    var h = await hid(id), m = Object.assign({}, lgMap());
+    if (v) m[h] = v; else delete m[h];
+    await DB.update('config', 'school', { lgv: m });
+    if (S.school) S.school.lgv = m;
+  }
+
+  /* الدخول: رقم الموبايل يتوحّد (أرقام عربية، 964+)، والرمز بالأرقام العربية يشتغل مثل الإنكليزية */
+  function wrapAuth(o){
+    if (!o || o._tkw) return; o._tkw = 1;
+    var L = o.login.bind(o), C = o.changePassword.bind(o);
+    o.login = async function(u, p, exact){
+      var names = [], pws = [];
+      if (exact) names.push(exact);
+      else {
+        var id = loginId(u), v = await verOf(id); names.push(nameOf(id, v));
+        var raw = String(u || '').trim().toLowerCase(); if (!v && names.indexOf(raw) < 0) names.push(raw);
+      }
+      pws.push(DIG(p)); if (pws.indexOf(p) < 0) pws.push(p);
+      var last;
+      for (var i = 0; i < names.length; i++) for (var j = 0; j < pws.length; j++) {
+        try { return await L(names[i], pws[j]); }
+        catch(e){ last = e; if (!BADPW.test(errCode(e))) throw e; }
+      }
+      throw last;
+    };
+    o.changePassword = async function(a, b){
+      b = DIG(b).trim(); if (b.length < 6) throw { code: 'auth/weak-password' };
+      try { return await C(DIG(a), b); }
+      catch(e){ if (DIG(a) !== a && BADPW.test(errCode(e))) return await C(a, b); throw e; }
+    };
+  }
+  wrapAuth(FireAuth); if (typeof LocalAuth !== 'undefined') wrapAuth(LocalAuth);
+
+  async function createAcc(id, pw, from){
+    for (var v = from; v < from + 8; v++) {
+      try { return { uid: await AU.create(nameOf(id, v), pw), v: v }; }
+      catch(e){ if (!/email-already-in-use/.test(errCode(e))) throw e; }
+    }
+    throw { code: 'auth/email-already-in-use' };
+  }
+
+  /* رمز الـQR: رابط فيه بيانات الدخول مشفّرة (ما تنقرى بقارئ عادي)، ويبطل إذا تغيّر الرمز */
+  var b64u = function(bytes){ var s = ''; for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  var unb64u = function(s){ var b = atob(String(s).replace(/-/g, '+').replace(/_/g, '/')), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; };
+  async function qrKey(){
+    var seed = 'tk-qr|' + ((FIREBASE_CONFIG && FIREBASE_CONFIG.projectId) || SCHOOL_CODE || 'demo');
+    var raw = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(seed));
+    return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  }
+  async function qrEnc(o){
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    var ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, await qrKey(), new TextEncoder().encode(JSON.stringify(o))));
+    var all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12);
+    return 'q1' + b64u(all);
+  }
+  async function qrDec(t){
+    try {
+      t = String(t || ''); if (t.indexOf('q1') !== 0) return null;
+      var all = unb64u(t.slice(2));
+      var pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12) }, await qrKey(), all.slice(12));
+      var o = JSON.parse(new TextDecoder().decode(pt)); return o && o.n && o.p ? o : null;
+    } catch(e){ return null; }
+  }
+  var gateOf = function(u){ return u.role === 'admin' || u.role === 'supervisor' ? 'admin' : 'teacher'; };
+  async function loginLink(u, pw){
+    var t = await qrEnc({ n: await authNameFor(u), p: pw, g: gateOf(u) });
+    var sc = publicSchoolCode(); return appBase() + '?' + (sc ? 's=' + encodeURIComponent(sc) + '&' : '') + 'tl=' + t;
+  }
+  A.tkLink = loginLink;
+
+  /* بطاقة الدخول */
+  var isPhone = function(u){ return /^0\d{9,11}$/.test(String(u && u.username || '')); };
+  var userLabel = function(u){ return isPhone(u) ? 'رقم الموبايل' : 'اسم المستخدم'; };
+  staffCanvas = async function(u, pw){
+    await loadScript(QR_LIB);
+    try { await Promise.all(['800 40px Tajawal', '500 30px Tajawal', '700 40px Amiri'].map(function(f){ return document.fonts.load(f); })); } catch(e){}
+    var link = pw ? await loginLink(u, pw) : (apkUrl() || appBase());
+    var W = 1200, H = pw ? 1680 : 1590, P = 60, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var x = cv.getContext('2d'); var F = function(w, sz, fam){ return w + ' ' + sz + 'px ' + (fam || 'Tajawal') + ', system-ui, sans-serif'; };
+    var rr = function(X, Y, w, h, r){ x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); };
+    x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+    x.strokeStyle = '#0B4F33'; x.lineWidth = 6; rr(20, 20, W - 40, H - 40, 36); x.stroke();
+    x.direction = 'rtl'; x.textAlign = 'right'; x.textBaseline = 'middle';
+    try { var lg = await loadImg(logoSrc()); x.save(); x.beginPath(); x.arc(W - P - 55, P + 75, 55, 0, Math.PI * 2); x.clip(); x.drawImage(lg, W - P - 110, P + 20, 110, 110); x.restore(); } catch(e){}
+    x.fillStyle = '#0B4F33'; x.font = F(700, 54, 'Amiri'); x.fillText(schoolName(), W - P - 135, P + 70);
+    x.fillStyle = '#ddd'; x.fillRect(P, P + 150, W - 2 * P, 3);
+    x.fillStyle = '#0B4F33'; x.font = F(800, 40); x.fillText('بطاقة الدخول إلى المنصة', W - P, P + 205);
+    x.fillStyle = '#000'; x.font = F(800, 56); x.fillText(u.role === 'admin' ? u.name : titled(u.name), W - P, P + 280);
+    x.fillStyle = '#444'; x.font = F(500, 36); x.fillText(u.role === 'supervisor' ? 'مشرف' : u.role === 'admin' ? 'الإدارة' : u.role === 'counselor' ? 'المرشد التربوي' : 'الكادر التدريسي', W - P, P + 345);
+    var field = function(y, label, val){
+      x.strokeStyle = '#000'; x.lineWidth = 4; rr(P, y, W - 2 * P, 110, 22); x.stroke();
+      x.direction = 'rtl'; x.textAlign = 'right'; x.fillStyle = '#555'; x.font = F(500, 34); x.fillText(label, W - P - 30, y + 55);
+      x.direction = 'ltr'; x.textAlign = 'left'; x.fillStyle = '#000'; x.font = F(800, val ? 58 : 32); x.fillText(val || '—', P + 30, y + 57);
+    };
+    field(P + 400, 'رمز المدرسة', publicSchoolCode());
+    field(P + 530, userLabel(u), u.username);
+    field(P + 660, 'الرمز (كلمة السر)', pw || '');
+    if (!pw) { x.direction = 'rtl'; x.textAlign = 'right'; x.fillStyle = '#777'; x.font = F(500, 28); x.fillText('الرمز يُسلَّم من الإدارة', W - P - 330, P + 717); }
+    var qs = pw ? 400 : 330, qy = P + 890, steps, gate = gateOf(u) === 'teacher' ? '«بوابة الكادر التدريسي»' : '«بوابة إدارة المدرسة»';
+    x.direction = 'rtl'; x.textAlign = 'center'; x.fillStyle = '#000'; x.font = F(800, 40);
+    x.fillText(pw ? 'امسح الرمز للدخول مباشرة' : (apkUrl() ? 'حمّل التطبيق (أندرويد)' : 'افتح المنصة'), W / 2, qy - 40);
+    drawQR(x, link, W / 2 - qs / 2, qy, qs);
+    var y = qy + qs + 70; x.fillStyle = '#ddd'; x.fillRect(P, y - 30, W - 2 * P, 3);
+    x.direction = 'rtl'; x.textAlign = 'right'; x.fillStyle = '#222'; x.font = F(500, 33);
+    steps = pw ? ['١. صوّر الرمز بكاميرا الموبايل، أو اضغط «دخول بمسح رمز QR» في ' + gate + '.', '٢. أو افتح ' + gate + ' واكتب ' + userLabel(u) + ' والرمز، ثم اضغط «دخول».', '٣. يمكنك تغيير الرمز من الإعدادات بعد الدخول، وعندها يتوقف هذا الـQR.']
+      : ['١. افتح التطبيق واختر ' + gate + '، واكتب رمز المدرسة إذا طُلب منك.', '٢. اكتب ' + userLabel(u) + ' والرمز كما هما، ثم اضغط «دخول».', '٣. للآيفون: افتح الرابط التالي، ثم زر المشاركة ← «إضافة إلى الشاشة الرئيسية».'];
+    for (var i = 0; i < steps.length; i++) { var ls = wrapLines(x, steps[i], W - 2 * P); for (var k = 0; k < ls.length; k++) { x.fillText(ls[k], W - P, y); y += 48; } }
+    x.direction = 'ltr'; x.textAlign = 'center'; x.fillStyle = '#0B4F33'; x.font = F(700, 30);
+    x.fillText(pw ? ('تحميل التطبيق: ' + String(apkUrl() || appBase()).replace(/^https:\/\//, '')).slice(0, 70) : IPHONE_URL.replace(/^https:\/\//, ''), W / 2, y + 10);
+    return cv;
+  };
+  async function cardText(u, pw){
+    var t = schoolName() + '\n' + (u.role === 'admin' ? u.name : titled(u.name)) + '\nرمز المدرسة: ' + publicSchoolCode() + '\n' + userLabel(u) + ': ' + u.username;
+    if (pw) t += '\nالرمز: ' + pw + '\nرابط الدخول المباشر: ' + await loginLink(u, pw);
+    return t + '\nتحميل التطبيق (أندرويد): ' + (apkUrl() || appBase()) + '\nللآيفون: ' + IPHONE_URL;
+  }
+  shareStaffCard = async function(u, pw, save){
+    var cv; try { cv = await staffCanvas(u, pw); } catch(e){ return toast('تعذّر تحميل مولّد رمز QR، يرجى التأكد من الإنترنت', 'bad'); }
+    var blob = await new Promise(function(r){ cv.toBlob(r, 'image/png'); });
+    var name = ('دخول ' + u.name + '.png').replace(/[\\/:*?"<>|]/g, '');
+    var file = new File([blob], name, { type: 'image/png' });
+    if (!save && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name, text: await cardText(u, pw) }); return; } catch(e){ if (e.name === 'AbortError') return; }
+    }
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000); toast('تم حفظ الصورة في الهاتف، ويمكن إرسالها أو طباعتها من معرض الصور', 'ok');
+  };
+  var inWebView = /; wv\)/.test(navigator.userAgent);
+  function cardBtns(){
+    var u = S.tkCard && S.tkCard.u;
+    return '<div class="btns"><button class="btn ok" id="tkcS" onclick="A.tkCardGo(0)">' + icon('whatsapp', 'sm') + 'مشاركة البطاقة</button><button class="btn" id="tkcD" onclick="A.tkCardGo(1)">' + icon('download', 'sm') + 'حفظ الصورة</button></div>'
+      + (u && isPhone(u) ? '<button class="btn block" id="tkcW" style="margin-top:8px;color:#25D366" onclick="A.tkCardWa()">' + icon('whatsapp', 'sm') + 'رسالة إلى واتساب المدرس (' + esc(u.username) + ')</button>' : '')
+      + (inWebView ? '' : '<button class="btn block" id="tkcP" style="margin-top:8px" onclick="A.tkCardPrint()">' + icon('print', 'sm') + 'طباعة البطاقة</button>');
+  }
+  A.tkCardGo = function(save){ return busy(save ? '#tkcD' : '#tkcS', async function(){ var c = S.tkCard; if (!c) return; await shareStaffCard(c.u, c.pw, !!save); }); };
+  A.tkCardWa = function(){ return busy('#tkcW', async function(){
+    var c = S.tkCard; if (!c) return;
+    var a = document.createElement('a'); a.href = 'https://wa.me/' + waNum(c.u.username) + '?text=' + encodeURIComponent(await cardText(c.u, c.pw));
+    a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+  }); };
+  A.tkCardPrint = function(){ return busy('#tkcP', async function(){
+    var c = S.tkCard; if (!c) return;
+    var cv; try { cv = await staffCanvas(c.u, c.pw); } catch(e){ return toast('تعذّر تحميل مولّد رمز QR، يرجى التأكد من الإنترنت', 'bad'); }
+    var pr = document.getElementById('print'); if (!pr) { pr = document.createElement('div'); pr.id = 'print'; document.body.appendChild(pr); }
+    pr.className = ''; pr.innerHTML = '<img src="' + cv.toDataURL('image/png') + '" alt="" style="display:block;width:150mm;max-width:100%;margin:8mm auto">';
+    await sleep(300); window.print();
+  }); };
+  function doneModal(title, u, pw, extra){
+    S.tkCard = { u: u, pw: pw };
+    A.closeModal();
+    openModal(title, '<p style="margin-top:0">سلّم هذه المعلومات إلى <b>' + esc(u.name) + '</b>:</p>'
+      + '<div class="card" style="box-shadow:none;background:var(--soft)"><p style="margin:0">رمز المدرسة: <b dir="ltr">' + esc(publicSchoolCode()) + '</b></p><p style="margin:6px 0 0">' + userLabel(u) + ': <b dir="ltr">' + esc(u.username) + '</b></p><p style="margin:6px 0 0">الرمز: <b dir="ltr">' + esc(pw) + '</b></p></div>'
+      + (extra || '') + '<p style="margin:10px 0 6px;font-weight:700">بطاقة الدخول (فيها رمز QR للدخول المباشر):</p>' + cardBtns()
+      + '<button class="btn block" style="margin-top:8px" onclick="A.closeModal()">تمام</button>', { onClose: refresh });
+  }
+
+  /* إعادة إرسال البطاقة: الرمز ما ينحفظ بالتطبيق، تكتبه الإدارة حتى يطلع بالبطاقة ويشتغل الـQR */
+  A.staffCard = function(id){
+    var u = S.staffList.find(function(s){ return s.uid === id; }); if (!u) return;
+    openModal('بطاقة الدخول', '<p style="margin-top:0">' + esc(u.name) + ' · ' + userLabel(u) + ': <b dir="ltr">' + esc(u.username) + '</b></p>'
+      + '<label class="f"><span>الرمز (اكتبه حتى يظهر بالبطاقة ويشتغل رمز QR)</span><input class="in" id="scP" dir="ltr" autocomplete="off" placeholder="اتركه فارغاً لبطاقة بدون رمز"></label>'
+      + '<p class="hint">الرمز لا يُحفظ في التطبيق. إذا نسيه المدرس افتح حسابه واضغط «رمز جديد».</p>'
+      + '<button class="btn pri block" id="scB" onclick="A.tkCardPrep(\'' + id + '\')">' + icon('check', 'sm') + 'تجهيز البطاقة</button>');
+  };
+  async function pwOK(u, pw){
+    if (DEMO || !FIREBASE_CONFIG || !FIREBASE_CONFIG.apiKey) return true;
+    try {
+      var r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + encodeURIComponent(FIREBASE_CONFIG.apiKey), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: uToEmail(await authNameFor(u)), password: pw, returnSecureToken: false }) });
+      if (r.ok) return true;
+      var j = await r.json().catch(function(){ return {}; }), m = String(j && j.error && j.error.message || '');
+      return !/INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND/.test(m);
+    } catch(e){ return true; }
+  }
+  A.tkCardPrep = function(id){ return busy('#scB', async function(){
+    var u = S.staffList.find(function(s){ return s.uid === id; }); if (!u) return;
+    var pw = DIG($('#scP').value.trim());
+    if (pw && !await pwOK(u, pw)) return toast('هذا الرمز غير صحيح لهذا الحساب. إذا نسيه المدرس افتح حسابه واضغط «رمز جديد»', 'bad');
+    S.tkCard = { u: u, pw: pw };
+    $('#mdb').innerHTML = '<p style="margin-top:0">' + esc(u.name) + ' · ' + userLabel(u) + ': <b dir="ltr">' + esc(u.username) + '</b>' + (pw ? '' : '<br><small class="muted">البطاقة بدون رمز، ورمز QR فيها لتحميل التطبيق فقط.</small>') + '</p>' + cardBtns();
+  }); };
+  A.staffCardGo = function(id, save){ S.tkCard = { u: S.staffList.find(function(s){ return s.uid === id; }), pw: DIG(($('#scP') || {}).value || '').trim() }; return A.tkCardGo(save); };
+
+  /* شاشة إضافة حساب: رقم الموبايل بدل اسم المستخدم، والرمز تكتبه الإدارة وتشوفه */
+  var _edit = A.editStaff, _save = A.saveStaff;
+  A.editStaff = function(id){
+    _edit.apply(this, arguments);
+    var x = id && S.staffList.find(function(s){ return s.uid === id; });
+    var uI = document.getElementById('sfU');
+    if (uI) {
+      var l = uI.closest('label'); if (l && l.querySelector('span')) l.querySelector('span').textContent = 'رقم موبايل المدرس (يدخل به بدل اسم المستخدم)';
+      uI.setAttribute('inputmode', 'tel'); uI.setAttribute('placeholder', '07xxxxxxxxx'); uI.setAttribute('autocomplete', 'off');
+    }
+    var pI = document.getElementById('sfP');
+    if (pI) {
+      var l2 = pI.closest('label'); if (l2 && l2.querySelector('span')) l2.querySelector('span').textContent = 'الرمز (تكتبه الإدارة، 6 أحرف أو أرقام على الأقل)';
+      pI.type = 'text'; pI.setAttribute('autocomplete', 'off'); pI.setAttribute('dir', 'ltr'); pI.setAttribute('placeholder', 'مثال: 482915');
+      var eye = pI.parentNode && pI.parentNode.querySelector('button'); if (eye) eye.style.display = 'none';
+    }
+    if (!x) return;
+    var mdb = document.getElementById('mdb'); if (!mdb) return;
+    var ps = mdb.querySelectorAll('p');
+    for (var i = 0; i < ps.length; i++) {
+      var t = ps[i].textContent || '';
+      if (t.indexOf('اسم المستخدم:') === 0 && isPhone(x)) ps[i].innerHTML = 'رقم الموبايل: <b dir="ltr">' + esc(x.username) + '</b>';
+      if (t.indexOf('إذا نسي') === 0) {
+        ps[i].outerHTML = x.role === 'admin' ? '' : (S.me && S.me.role === 'admin'
+          ? '<button class="btn block" style="margin-top:10px" onclick="A.tkReset(\'' + id + '\')">' + icon('key', 'sm') + 'رمز جديد (إذا نسي المدرس الرمز)</button>'
+          : '<p class="hint">إذا نسي المدرس الرمز، يعطيه مدير المدرسة رمزاً جديداً من هنا.</p>');
+      }
+    }
+  };
+  A.saveStaff = function(){
+    if (!S.ed || S.ed.id) return _save.apply(this, arguments);
+    return busy('#sfB', async function(){
+      var name = val('sfN'); if (!name) return toast('اكتب الاسم', 'bad');
+      var e = S.ed, ph = normPhone(val('sfU')), pw = DIG($('#sfP').value.trim());
+      if (!/^07\d{9}$/.test(ph)) return toast('اكتب رقم موبايل المدرس بشكل صحيح، مثل 07801234567', 'bad');
+      if (pw.length < 6) return toast('يجب ألا يقل الرمز عن 6 أحرف أو أرقام', 'bad');
+      var dup = (S.staffList || []).find(function(s){ return loginId(s.username) === ph || s.phone === ph; });
+      if (dup) return toast('هذا الرقم مضاف مسبقاً باسم ' + dup.name, 'bad');
+      var r = await createAcc(ph, pw, await verOf(ph));
+      var doc = { name: name, username: ph, phone: ph, lv: r.v, role: e.role, perms: e.role === 'supervisor' ? e.perms : {}, assign: e.assign, counsel: !!($('#sfC') && $('#sfC').checked), active: true, at: now() };
+      await DB.set('staff', r.uid, doc);
+      if (r.v) { try { await setVer(ph, r.v); } catch(er){ console.warn(er); } }
+      await log('إضافة حساب', name + ' (' + ROLE_NAME[e.role] + ')');
+      doneModal('تمت إضافة الحساب', Object.assign({ uid: r.uid }, doc), pw, '<p class="hint">ويمكنه تغيير الرمز من الإعدادات بعد الدخول.</p>');
+    });
+  };
+
+  /* رمز جديد: حساب دخول جديد بنفس الرقم، وتنتقل له كل معلومات المدرس وتكليفاته، والرمز القديم يتوقف */
+  A.tkReset = function(id){
+    var u = S.staffList.find(function(s){ return s.uid === id; }); if (!u) return;
+    if (!S.me || S.me.role !== 'admin') return toast('يعطي الرمز الجديد مدير المدرسة فقط', 'bad');
+    openModal('رمز جديد', '<p style="margin-top:0"><b>' + esc(u.name) + '</b> · ' + userLabel(u) + ': <b dir="ltr">' + esc(u.username) + '</b></p>'
+      + '<label class="f"><span>الرمز الجديد (6 أحرف أو أرقام على الأقل)</span><input class="in" id="rsP" dir="ltr" autocomplete="off" placeholder="مثال: 739204"></label>'
+      + '<p class="hint">يتوقف الرمز القديم وبطاقته، ويخرج المدرس من أي جهاز داخل منه، وتبقى مواده وتكليفاته كما هي. ' + userLabel(u) + ' يبقى نفسه.</p>'
+      + '<button class="btn pri block" id="rsB" onclick="A.tkResetGo(\'' + id + '\')">' + icon('check', 'sm') + 'حفظ الرمز الجديد</button>');
+  };
+  A.tkResetGo = function(id){ return busy('#rsB', async function(){
+    var u = S.staffList.find(function(s){ return s.uid === id; }); if (!u) return;
+    var pw = DIG($('#rsP').value.trim()); if (pw.length < 6) return toast('يجب ألا يقل الرمز عن 6 أحرف أو أرقام', 'bad');
+    var lid = loginId(u.username), v0 = Math.max(typeof u.lv === 'number' ? u.lv : 0, await verOf(lid));
+    var r = await createAcc(lid, pw, v0 + 1);
+    var doc = {}; for (var k in u) if (Object.prototype.hasOwnProperty.call(u, k) && ['uid', '_id', 'seen'].indexOf(k) < 0) doc[k] = u[k];
+    doc.lv = r.v; doc.resetAt = now(); doc.prevUid = u.uid;
+    await DB.set('staff', r.uid, doc);
+    try { await setVer(lid, r.v); }
+    catch(e){ await DB.del('staff', r.uid).catch(function(){}); throw e; }
+    await DB.del('staff', u.uid);
+    await log('رمز جديد لحساب', u.name);
+    doneModal('تم حفظ الرمز الجديد', Object.assign({ uid: r.uid }, doc), pw);
+  }); };
+
+  /* الدخول بمسح رمز QR */
+  async function qrLogin(t){
+    var o = await qrDec(t);
+    if (!o) return toast('رمز الدخول غير صالح لهذه المدرسة', 'bad');
+    var kind = o.g === 'admin' ? 'admin' : 'teacher';
+    useSlot(kind);
+    toast('جارٍ الدخول…');
+    try { await AU.login(o.n, o.p, o.n); }
+    catch(e){ if (BADPW.test(errCode(e))) return toast('تغيّر الرمز أو انتهت صلاحية هذه البطاقة، اطلب بطاقة جديدة من الإدارة', 'bad'); throw e; }
+    var me = await loadMe();
+    if (!me) { await AU.logout(); return toast('هذا الحساب موقوف أو تغيّر رمزه، اطلب بطاقة جديدة من الإدارة', 'bad'); }
+    if (!allowedGate(me, kind)) kind = 'teacher';
+    if (LS.get('adala_ok_admin') && LS.get('adala_ok_admin') !== me.uid) gatesLock();
+    gateUnlock(kind); NAV.length = 0; A.closeModal(); replace(kind, 'home');
+  }
+  A.tkQrLogin = function(t){ return busy(null, function(){ return qrLogin(t); }); };
+  function fromText(txt){
+    var q; try { q = new URL(txt).searchParams; } catch(e){ return null; }
+    var t = q.get('tl'); if (!t) return null;
+    var s = q.get('s') || ''; if (SCHOOL_ALIAS[s]) s = SCHOOL_ALIAS[s];
+    return { t: t, s: s, raw: q.get('s') || '' };
+  }
+  function onScan(txt){
+    var r = fromText(txt);
+    if (!r) return toast('هذا ليس رمز دخول. صوّر رمز QR الموجود في بطاقة الدخول', 'bad');
+    A.closeModal();
+    if (S.landing || (r.s && r.s !== SCHOOL_CODE)) { location.href = appBase() + '?s=' + encodeURIComponent(r.raw) + '&tl=' + encodeURIComponent(r.t); return; }
+    A.tkQrLogin(r.t);
+  }
+  var JSQR_URL = 'jsqr.js?v=1.4.0';
+  async function detector(){
+    var det = null; if ('BarcodeDetector' in window) { try { det = new BarcodeDetector({ formats: ['qr_code'] }); } catch(e){} }
+    if (!det && !window.jsQR) await loadScript(JSQR_URL).catch(function(){});
+    return det;
+  }
+  var cam = null;
+  function camStop(){ if (cam) { cam.on = false; try { cam.stream.getTracks().forEach(function(t){ t.stop(); }); } catch(e){} cam = null; } }
+  A.tkScan = function(){
+    openModal('الدخول بمسح رمز QR', '<div style="display:flex;flex-direction:column;gap:10px">'
+      + '<button class="btn pri block" onclick="A.tkCam()">' + icon('camera', 'sm') + 'تصوير مباشر بالكاميرا</button>'
+      + '<button class="btn gold block" onclick="A.tkPick()">' + icon('download', 'sm') + 'اختيار صورة البطاقة من الاستوديو</button>'
+      + '<p class="muted small" style="margin:2px 0 0;text-align:center">صوّر رمز QR الموجود في بطاقة الدخول التي أعطتك إياها الإدارة</p></div>');
+  };
+  A.tkCam = async function(){
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('الكاميرا غير متاحة، اختر صورة البطاقة من الاستوديو', 'bad');
+    openModal('الدخول بمسح رمز QR', '<div class="scan"><video id="tkqv" playsinline muted></video><div class="fr"></div></div><p class="muted small" style="text-align:center">وجّه الكاميرا على رمز QR في بطاقة الدخول</p>', { onClose: camStop });
+    var stream; try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); }
+    catch(e){ A.closeModal(); return toast('لم يُسمح باستخدام الكاميرا. يرجى السماح بذلك أو اختيار صورة البطاقة', 'bad'); }
+    cam = { stream: stream, on: true };
+    var v = document.getElementById('tkqv'); if (!v) return camStop(); v.srcObject = stream; await v.play().catch(function(){});
+    var det = await detector(), cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true }), me = cam;
+    var tick = async function(){
+      if (!me.on) return;
+      var txt = null;
+      try {
+        if (det) { var r = await det.detect(v); if (r[0]) txt = r[0].rawValue; }
+        else if (window.jsQR && v.videoWidth) { cv.width = v.videoWidth; cv.height = v.videoHeight; cx.drawImage(v, 0, 0); var q = window.jsQR(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height); if (q) txt = q.data; }
+      } catch(e){}
+      if (txt && fromText(txt)) { camStop(); return onScan(txt); }
+      setTimeout(tick, 250);
+    };
+    tick();
+  };
+  A.tkPick = function(){
+    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.style.display = 'none';
+    inp.onchange = async function(){
+      var f = inp.files && inp.files[0]; inp.remove(); if (!f) return;
+      toast('جارٍ قراءة الرمز من الصورة…');
+      try {
+        var url = URL.createObjectURL(f), img = await new Promise(function(res, rej){ var i = new Image(); i.onload = function(){ res(i); }; i.onerror = rej; i.src = url; });
+        URL.revokeObjectURL(url);
+        var det = await detector(), w0 = img.naturalWidth, h0 = img.naturalHeight, sizes = [1600, 900, 2400], txt = null;
+        for (var k = 0; k < sizes.length && !txt; k++) {
+          var sc = Math.min(1, sizes[k] / Math.max(w0, h0)), cv = document.createElement('canvas');
+          cv.width = Math.max(1, Math.round(w0 * sc)); cv.height = Math.max(1, Math.round(h0 * sc));
+          var cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0, cv.width, cv.height);
+          if (det) { try { var r = await det.detect(cv); if (r && r[0]) txt = r[0].rawValue; } catch(e){} }
+          if (!txt && window.jsQR) { var q = window.jsQR(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'attemptBoth' }); if (q) txt = q.data; }
+        }
+        if (!txt) return toast('لم يُعثر على رمز QR في الصورة، يرجى اختيار صورة أوضح للبطاقة', 'bad');
+        onScan(txt);
+      } catch(e){ toast('تعذّر فتح الصورة، يرجى اختيار صورة أخرى', 'bad'); }
+    };
+    document.body.appendChild(inp); inp.click();
+  };
+
+  /* شاشة الدخول: رقم الموبايل + زر الدخول بالـQR */
+  var _login = VIEWS.login;
+  VIEWS.login = function(kind){
+    var r = _login.apply(this, arguments);
+    var lu = document.getElementById('lu');
+    if (lu) {
+      var l = lu.closest('label'); if (l && l.querySelector('span')) l.querySelector('span').textContent = 'رقم الموبايل (أو اسم المستخدم للحسابات القديمة)';
+      lu.setAttribute('placeholder', '07xxxxxxxxx');
+    }
+    var b = document.getElementById('loginBtn');
+    if (b && !document.getElementById('tkQrB')) b.insertAdjacentHTML('afterend', '<button class="btn gold block" id="tkQrB" style="margin-top:8px" onclick="A.tkScan()">' + icon('camera', 'sm') + 'دخول بمسح رمز QR</button>');
+    return r;
+  };
+  /* قبل اختيار المدرسة: الكادر يگدر يمسح بطاقته مباشرة */
+  var _landGate = A.landGate;
+  if (typeof _landGate === 'function') A.landGate = function(kind){
+    var r = _landGate.apply(this, arguments);
+    if (kind === 'teacher') { var b = document.getElementById('lnSchB'); if (b && !document.getElementById('tkQrL')) b.insertAdjacentHTML('afterend', '<button class="btn gold block" id="tkQrL" style="margin-top:8px" onclick="A.tkScan()">' + icon('camera', 'sm') + 'دخول بمسح رمز QR من بطاقة الدخول</button>'); }
+    return r;
+  };
+
+  /* فتح رابط بطاقة الدخول (?tl=) */
+  var TL = ''; try { TL = new URLSearchParams(location.search).get('tl') || ''; } catch(e){}
+  if (TL && typeof boot === 'function') {
+    var _boot = boot;
+    boot = async function(){
+      var r = await _boot.apply(this, arguments);
+      try { history.replaceState({ d: 0 }, '', location.pathname); } catch(e){}
+      if (FIREBASE_CONFIG && !S.landing) setTimeout(function(){ A.tkQrLogin(TL); }, 60);
+      return r;
+    };
+  }
+})();
 boot(); </script> </body> </html> 
