@@ -1459,8 +1459,25 @@ A.bhKind = k => {
     return 'مدرس';
   };
   var phoneOf = function(u){ var p = String(u.phone || u.username || ''); return /^07\d{9}$/.test(p) ? p : ''; };
-  var totPer = function(asg){ return (asg || []).reduce(function(s, a){ return s + (Number(a.per) > 0 ? Number(a.per) : 0); }, 0); };
-  var missPer = function(asg){ return (asg || []).filter(function(a){ return !(Number(a.per) > 0); }).length; };
+  /* عدد الحصص: إذا المدرسة رافعة جدول الدروس الأسبوعي (جدول مكتوب، مو صورة) ينحسب من الجدول، وإذا ما موجود يُكتب يدوياً */
+  var TT = { map: null, at: 0 };
+  async function loadTT(force){
+    if (!force && TT.map && Date.now() - TT.at < 60000) return TT.map;
+    try { var l = await ttList([['kind', '==', 'week']]); var m = {}; l.forEach(function(t){ m[t._id] = t; }); TT.map = m; TT.at = Date.now(); }
+    catch(e){ TT.map = TT.map || {}; }
+    return TT.map;
+  }
+  var ttPer = function(a){
+    if (!TT.map || !a) return 0;
+    var t = TT.map[ttId('week', 's:' + a.cls + '|' + a.sec)] || TT.map[ttId('week', 'c:' + a.cls)];
+    if (!t || t.mode === 'image' || !t.table || !Array.isArray(t.table.rows)) return 0;
+    var n = 0;
+    t.table.rows.forEach(function(w){ if (!Array.isArray(w) || !String(w[0] || '').trim()) return; w.slice(1).forEach(function(c){ if (c && subjMatch(c, a.subj)) n++; }); });
+    return n;
+  };
+  var perOf = function(a){ var t = ttPer(a); return t ? t : (Number(a.per) > 0 ? Number(a.per) : 0); };
+  var totPer = function(asg){ return (asg || []).reduce(function(s, a){ return s + perOf(a); }, 0); };
+  var missPer = function(asg){ return (asg || []).filter(function(a){ return !perOf(a); }).length; };
   var hisa = function(n){ return n === 1 ? 'حصة واحدة' : n === 2 ? 'حصتان' : n + (n >= 3 && n <= 10 ? ' حصص' : ' حصة'); };
 
   /* الأيقونة الجديدة بمكان «المدرسون والمشرفون»، و«التبليغات للكادر» تنتقل داخلها */
@@ -1504,7 +1521,8 @@ A.bhKind = k => {
   document.head.appendChild(css);
 
   async function staffAll(){
-    var l = (await DB.list('staff')).map(function(j){ return Object.assign({}, j, { uid: j._id }); });
+    var r = await Promise.all([DB.list('staff'), loadTT(true)]);
+    var l = r[0].filter(function(j){ return j.role !== 'admin'; }).map(function(j){ return Object.assign({}, j, { uid: j._id }); });
     l.sort(function(a, b){
       return ((a.active === false) - (b.active === false)) || (TITLES.indexOf(titleOf(a)) - TITLES.indexOf(titleOf(b))) || String(a.name || '').localeCompare(String(b.name || ''), 'ar');
     });
@@ -1570,7 +1588,7 @@ A.bhKind = k => {
       + (ph ? kv('رقم الموبايل', '<a dir="ltr" href="tel:' + ph + '" style="color:var(--pri2)">' + ph + '</a>') : kv('اسم المستخدم', '<span dir="ltr">' + esc(u.username || '') + '</span>'))
       + kv('عدد الحصص بالأسبوع', asg.length ? (p ? String(p) : '—') + (miss && p ? ' <small class="muted">(' + miss + ' تكليف بدون عدد)</small>' : '') : '<span class="muted">لا توجد تكليفات</span>')
       + (asg.length ? '<div class="sec-t" style="margin-top:12px">المواد المكلف بها</div>' + asg.map(function(a){
-        return '<div class="tkfac-sub"><span>' + esc(a.subj) + ' · ' + esc(clsName(a.cls)) + ' / ' + esc(a.sec) + '</span><b>' + (Number(a.per) > 0 ? hisa(Number(a.per)) : '<span class="muted">—</span>') + '</b></div>';
+        return '<div class="tkfac-sub"><span>' + esc(a.subj) + ' · ' + esc(clsName(a.cls)) + ' / ' + esc(a.sec) + '</span><b>' + (perOf(a) ? hisa(perOf(a)) + (ttPer(a) ? ' <small class="muted">(من الجدول)</small>' : '') : '<span class="muted">—</span>') + '</b></div>';
       }).join('') : '')
       + '<div class="btns" style="margin-top:14px"><button class="btn pri" onclick="A.closeModal();A.editStaff(\'' + id + '\')">' + icon('edit', 'sm') + 'تعديل</button>'
       + '<button class="btn ok" onclick="A.closeModal();A.staffCard(\'' + id + '\')">' + icon('whatsapp', 'sm') + 'بطاقة الدخول</button></div>'
@@ -1593,7 +1611,8 @@ A.bhKind = k => {
       + '<p class="hint" style="margin:0 0 8px">الصفة تظهر بقائمة أعضاء الهيئة فقط، والصلاحيات تتحدد من نوع الحساب.</p>'
       + '<label class="f"><span>التخصص</span><input class="in" id="sfSp" value="' + esc(x && x.spec || '') + '" placeholder="مثال: رياضيات، لغة عربية، تاريخ"></label>');
     var ab = document.querySelector('#mdb button[onclick="A.asgAdd()"]');
-    if (ab && !document.getElementById('asP')) ab.insertAdjacentHTML('beforebegin', '<label class="f"><span>عدد الحصص بالأسبوع (لكل شعبة)</span><input class="in" id="asP" type="number" inputmode="numeric" min="0" max="60" placeholder="مثال: 4"></label>');
+    if (ab && !document.getElementById('asP')) ab.insertAdjacentHTML('beforebegin', '<label class="f"><span>عدد الحصص بالأسبوع (لكل شعبة)</span><input class="in" id="asP" type="number" inputmode="numeric" min="0" max="60" placeholder="مثال: 4"></label><p class="hint" style="margin:-4px 0 10px">إذا المدرسة رافعة جدول الدروس الأسبوعي، عدد الحصص ينحسب منه وحده. اكتبه بيدك بس إذا ما موجود جدول.</p>');
+    loadTT().then(function(){ if (document.getElementById('sfAsg')) renderAsg(); });
     return r;
   };
   A.sfTitle = function(k){
@@ -1606,7 +1625,7 @@ A.bhKind = k => {
     if (!a.length) { c.innerHTML = '<p class="hint" style="margin-top:0">لا توجد تكليفات بعد.</p>'; return; }
     c.innerHTML = a.map(function(e, f){
       return '<div class="tkasg"><span class="t">' + esc(clsName(e.cls)) + ' / ' + esc(e.sec) + ' · <b>' + esc(e.subj) + '</b></span>'
-        + '<label class="p"><input class="in" type="number" inputmode="numeric" min="0" max="60" value="' + (Number(e.per) > 0 ? Number(e.per) : '') + '" placeholder="—" oninput="A.asgPer(' + f + ',this.value)" aria-label="عدد الحصص"><small>حصة</small></label>'
+        + (ttPer(e) ? '<span class="p" style="font-weight:800">' + ttPer(e) + ' <small>حصة من الجدول</small></span>' : '<label class="p"><input class="in" type="number" inputmode="numeric" min="0" max="60" value="' + (Number(e.per) > 0 ? Number(e.per) : '') + '" placeholder="—" oninput="A.asgPer(' + f + ',this.value)" aria-label="عدد الحصص"><small>حصة</small></label>')
         + '<button type="button" class="x" onclick="A.asgDel(' + f + ')" aria-label="حذف">✕</button></div>';
     }).join('') + '<div class="small muted" id="asgTot" style="margin:2px 2px 10px"></div>';
     asgTot();
