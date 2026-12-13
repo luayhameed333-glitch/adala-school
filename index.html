@@ -2085,4 +2085,247 @@ A.bhKind = k => {
   document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') check(); });
   setInterval(function(){ if (document.visibilityState === 'visible') check(); }, 30 * 60 * 1000);
 })();
+/* ---------- ترتيب عناوين الدرجات الافتراضي + حساب معدل الفصل والسعي السنوي والدرجة النهائية تلقائياً (عند المدرسين والإدارة، بدون أي كتابة تلقائية بقاعدة البيانات) ---------- */
+(function(){
+  // الترتيب الافتراضي الجديد: يُكتب للمدارس الجديدة فقط. المدارس الموجودة تبقى على عناوينها المحفوظة.
+  var LEGACY = DEFAULT_EXAMS.slice();
+  var NEW = ['الشهر الأول (الفصل الأول)', 'الشهر الثاني (الفصل الأول)', 'معدل الفصل الأول', 'نصف السنة',
+    'الشهر الأول (الفصل الثاني)', 'الشهر الثاني (الفصل الثاني)', 'معدل الفصل الثاني', 'السعي السنوي',
+    'درجة امتحان نهاية السنة', 'الدرجة النهائية'];
+  DEFAULT_EXAMS.splice(0, DEFAULT_EXAMS.length, ...NEW);
+  // مدرسة قديمة ما عندها قائمة محفوظة (أو عندها القائمة القديمة جداً) تبقى تشوف نفس الترتيب اللي كانت تشوفه قبل
+  var ls0 = loadSchool;
+  loadSchool = async function(){
+    var r = await ls0.apply(this, arguments);
+    try {
+      if (r) {
+        var c = r.exams;
+        if (!c || !c.length || JSON.stringify(c) === JSON.stringify(OLD_EXAMS)) r.exams = LEGACY.slice();
+      }
+    } catch (x) {}
+    return r;
+  };
+
+  // أدوار الأعمدة (يقبل العناوين الجديدة والقديمة)
+  var ROLES = {
+    m1a: ['الشهر الأول (الفصل الأول)', 'الشهر الأول'],
+    m2a: ['الشهر الثاني (الفصل الأول)', 'الشهر الثاني'],
+    s1: ['معدل الفصل الأول'],
+    mid: ['نصف السنة'],
+    m1b: ['الشهر الأول (الفصل الثاني)', 'الشهر الثالث'],
+    m2b: ['الشهر الثاني (الفصل الثاني)', 'الشهر الرابع'],
+    s2: ['معدل الفصل الثاني'],
+    sy: ['السعي السنوي'],
+    fx: ['درجة امتحان نهاية السنة', 'الامتحان النهائي'],
+    fin: ['الدرجة النهائية']
+  };
+  // .5 فما فوق يصعد
+  var r5 = function(x){ return Math.floor(x + 0.5 + 1e-9); };
+  // السعي: لازم الكسر .6 فما فوق حتى يصعد
+  var r6 = function(x){ var f = Math.floor(x); return (x - f) >= 0.6 - 1e-9 ? f + 1 : f; };
+  var FORM = {
+    s1: { from: ['m1a', 'm2a'], rnd: r5 },
+    s2: { from: ['m1b', 'm2b'], rnd: r5 },
+    sy: { from: ['s1', 'mid', 's2'], rnd: r6 },
+    fin: { from: ['sy', 'fx'], rnd: r5 }
+  };
+  function names(){
+    var ex = exams(), o = {};
+    for (var k in ROLES) o[k] = ROLES[k].find(function(n){ return ex.includes(n); }) || null;
+    // «الامتحان النهائي» يُعتبر امتحان نهاية السنة بس إذا القائمة بيها «الدرجة النهائية» كعمود منفصل
+    if (o.fx === 'الامتحان النهائي' && !o.fin) o.fx = null;
+    return o;
+  }
+  function roleOf(exam, N){ for (var k in N) if (N[k] && N[k] === exam) return k; return null; }
+  // قيمة الدور: المنشورة أولاً، وإذا ما منشورة وتنحسب نحسبها
+  function val(g, role, N, d){
+    if (d > 6) return null;
+    var nm = N[role];
+    if (!nm) return null;
+    var st = g[safeKey(nm)];
+    if (st && st.v != null) { var p = pct(st); return typeof p === 'number' ? p : null; }
+    return calc(g, role, N, d + 1);
+  }
+  // الحساب من الأعمدة اللي قبله (يتجاهل القيمة المنشورة لنفس العمود)
+  function calc(g, role, N, d){
+    var F = FORM[role];
+    if (!F || !N[role]) return null;
+    var s = 0;
+    for (var i = 0; i < F.from.length; i++) {
+      var v = val(g || {}, F.from[i], N, (d || 0) + 1);
+      if (typeof v !== 'number') return null;
+      s += v;
+    }
+    return F.rnd(s / F.from.length);
+  }
+  // درجات مادة وحدة + الأعمدة المحسوبة اللي ما انتشرت (معلّمة auto)
+  function augment(g, N){
+    g = g || {};
+    var out = null;
+    for (var role in FORM) {
+      var nm = N[role];
+      if (!nm) continue;
+      var st = g[safeKey(nm)];
+      if (st && st.v != null) continue;
+      var v = calc(out || g, role, N, 0);
+      if (typeof v === 'number') { out = out || Object.assign({}, g); out[safeKey(nm)] = { v: v, auto: 1 }; }
+    }
+    return out || g;
+  }
+  window.TKCALC = { names: names, calc: calc, augment: augment, r5: r5, r6: r6, NEW: NEW, LEGACY: LEGACY };
+
+  var FTXT = function(role, N){
+    var F = FORM[role];
+    var parts = F.from.map(function(k){ return N[k]; });
+    var t = '(' + parts.map(function(n){ return '«' + n + '»'; }).join(' + ') + ') ÷ ' + parts.length;
+    return t + (F.rnd === r6 ? '، والكسر .6 فما فوق يصعد درجة' : '، والكسر .5 فما فوق يصعد درجة');
+  };
+
+  // سجل درجات المادة (المدرس والإدارة): الأعمدة المحسوبة تطلع حتى لو ما انتشرت
+  var gb0 = gradebookHTML;
+  gradebookHTML = function(list, p){
+    try {
+      var N = names(), sk = safeKey(p.subj);
+      if (Object.keys(FORM).some(function(r){ return N[r]; })) {
+        list = list.map(function(s){
+          var g = s.grades && s.grades[sk];
+          var a = augment(g, N);
+          if (a === g) return s;
+          var gr = Object.assign({}, s.grades); gr[sk] = a;
+          return Object.assign({}, s, { grades: gr });
+        });
+      }
+    } catch (x) {}
+    return gb0.call(this, list, p);
+  };
+
+  function markBook(c){
+    var B = S.gbook, t = c.querySelector('table.gb');
+    if (!B || !t || !B.rows) return;
+    var n = 0;
+    $$('tbody tr', t).forEach(function(tr, i){
+      var row = B.rows[i]; if (!row) return;
+      B.cols.forEach(function(col, j){
+        var q = row.g[safeKey(col)];
+        if (q && q.auto) {
+          var td = tr.children[2 + j];
+          if (td) { td.style.background = 'var(--soft)'; td.style.fontStyle = 'italic'; td.title = 'محسوبة تلقائياً، ما انتشرت بعد'; n++; }
+        }
+      });
+    });
+    if (n && !c.querySelector('#tkGbHint')) {
+      var h = document.createElement('p');
+      h.className = 'hint'; h.id = 'tkGbHint';
+      h.textContent = 'الخلايا المظللة محسوبة تلقائياً من الأعمدة اللي قبلها، وما وصلت لأولياء الأمور بعد. تنشرها من «إدخال سريع» باختيار العمود.';
+      var card = t.closest('.card');
+      (card || t).insertAdjacentElement('afterend', h);
+    }
+  }
+
+  // إدخال الدرجات: إذا العمود محسوب، نعبّي الدرجات تلقائياً والمدرس يراجع ويضغط نشر
+  function fill(c){
+    var p = S.pick, N = names(), role = roleOf(p.exam, N);
+    if (!role || !FORM[role]) return;
+    var inputs = $$('.g-in', c);
+    if (!inputs.length) return;
+    var L = (S.cache[p.cls + '|' + p.sec] || {}).l;
+    if (!L) return;
+    var sk = safeKey(p.subj), ek = safeKey(p.exam);
+    var filled = 0, miss = 0, pub = 0;
+    inputs.forEach(function(inp){
+      var st = L.find(function(s){ return s.code === inp.dataset.code; });
+      if (!st) return;
+      var g = (st.grades && st.grades[sk]) || {};
+      var cv = calc(g, role, N, 0);
+      var stored = g[ek] && g[ek].v != null;
+      if (stored) pub++;
+      if (inp.value === '' && typeof cv === 'number') {
+        inp.value = String(cv); inp.style.background = 'var(--soft)'; inp.title = 'محسوبة تلقائياً'; filled++;
+        validateGrade(inp);
+      } else if (typeof cv !== 'number' && inp.value === '' && (st.status || 'مستمر') === 'مستمر') {
+        miss++;
+      } else if (typeof cv === 'number' && stored && String(cv) !== String(g[ek].v)) {
+        var nm = inp.parentNode && inp.parentNode.querySelector('.nm');
+        if (nm && !nm.querySelector('.tkcv')) nm.insertAdjacentHTML('beforeend', '<br><small class="tkcv" style="color:var(--warn)">المحسوب تلقائياً: ' + cv + '</small>');
+      }
+    });
+    // الدرجات المحسوبة من 100
+    if (filled && !pub) {
+      var gm = $('#gMax');
+      if (gm && String(gm.value) !== '100') { gm.value = '100'; A.gMax(gm); }
+    }
+    var first = c.querySelector('.gr');
+    if (first && !c.querySelector('#tkAutoNote')) {
+      var d = document.createElement('div');
+      d.id = 'tkAutoNote'; d.className = 'card';
+      d.style.cssText = 'padding:10px 14px;margin-bottom:10px;border-right:4px solid var(--pri)';
+      d.innerHTML = '<b>' + icon('check', 'sm') + ' عمود «' + esc(p.exam) + '» يُحسب تلقائياً</b>' +
+        '<p class="small" style="margin:6px 0 0">' + esc(FTXT(role, N)) + '.</p>' +
+        (filled ? '<p class="small" style="margin:6px 0 0">عبّينا ' + filled + ' درجة محسوبة (المظللة). راجعها واضغط «نشر لأولياء الأمور».</p>' : '') +
+        (miss ? '<p class="small muted" style="margin:6px 0 0">' + miss + ' طالب ما تنحسب درجته لأن وحدة من درجاته ناقصة أو غائب، تكتبها بيدك إذا تحتاج.</p>' : '');
+      first.parentNode.insertBefore(d, first);
+    }
+  }
+
+  async function after(c){
+    try {
+      if (S.gtab === 'book') markBook(c);
+      else if (!S.gtab || S.gtab === 'quick') fill(c);
+    } catch (x) {}
+  }
+  var ag0 = ADM.grades;
+  var gWrap = async function(c){ var r = await ag0.apply(this, arguments); await after(c); return r; };
+  ADM.grades = gWrap;
+  if (TCH.grades === ag0) TCH.grades = gWrap;
+  else { var tg0 = TCH.grades; TCH.grades = async function(c){ var r = await tg0.apply(this, arguments); await after(c); return r; }; }
+
+  // النتائج النهائية بالإدارة: معدل الفصلين والسعي والنهائية تنحسب إذا ما انتشرت
+  var ro0 = resultOf;
+  resultOf = function(s){
+    try {
+      var N = names();
+      if (s && s.grades && Object.keys(FORM).some(function(r){ return N[r]; })) {
+        var gr = {}, ch = false;
+        for (var k in s.grades) { var a = augment(s.grades[k], N); gr[k] = a; if (a !== s.grades[k]) ch = true; }
+        if (ch) s = Object.assign({}, s, { grades: gr });
+      }
+    } catch (x) {}
+    return ro0.call(this, s);
+  };
+
+  // إعدادات المدرسة: شرح الحساب التلقائي + إضافة عمود امتحان نهاية السنة إذا ناقص (بضغطة من مدير المدرسة)
+  var ss0 = schoolSettings;
+  schoolSettings = async function(c){
+    var r = await ss0.apply(this, arguments);
+    try {
+      var ta = $('#ssE', c);
+      if (ta) {
+        var N = names(), ex = exams();
+        var same = JSON.stringify(ex) === JSON.stringify(NEW);
+        var needFx = N.fin && N.sy && !N.fx;
+        var d = document.createElement('div');
+        d.className = 'card'; d.style.cssText = 'padding:10px 14px;margin:4px 0 12px';
+        d.innerHTML = '<b>' + icon('check', 'sm') + ' الحساب التلقائي للدرجات</b>' +
+          '<p class="small" style="margin:6px 0 0">معدل كل فصل = (الشهر الأول + الشهر الثاني) ÷ 2. السعي السنوي = (معدل الفصل الأول + نصف السنة + معدل الفصل الثاني) ÷ 3 ويصعد بس إذا الكسر .6 فما فوق. الدرجة النهائية = (السعي السنوي + امتحان نهاية السنة) ÷ 2. الكسر .5 يصعد درجة بالمعدل والنهائية.</p>' +
+          '<p class="small muted" style="margin:6px 0 0">' + (same ? 'مدرستك على الترتيب الافتراضي.' : 'تنحسب الأعمدة الموجودة بقائمة مدرستك حسب أسمائها، بدون تغيير أي درجة منشورة.') + '</p>' +
+          (needFx ? '<p class="small" style="margin:8px 0 6px">حتى تنحسب «الدرجة النهائية» تلقائياً، تحتاج قائمة مدرستك عمود «درجة امتحان نهاية السنة» قبلها.</p><button class="btn sm" id="tkFxBtn" onclick="A.tkAddFx()">' + icon('plus', 'sm') + 'إضافة عمود «درجة امتحان نهاية السنة»</button>' : '');
+        var lab = ta.closest('label') || ta;
+        lab.insertAdjacentElement('afterend', d);
+      }
+    } catch (x) {}
+    return r;
+  };
+  A.tkAddFx = function(){
+    return busy('#tkFxBtn', async function(){
+      var ex = exams().slice(), N = names();
+      if (N.fx || !N.fin) return refresh();
+      ex.splice(ex.indexOf(N.fin), 0, 'درجة امتحان نهاية السنة');
+      await DB.update('config', 'school', { exams: ex });
+      S.school.exams = ex;
+      await log('تعديل إعدادات المدرسة', 'إضافة عمود درجة امتحان نهاية السنة').catch(function(){});
+      toast('تمت إضافة العمود قبل «الدرجة النهائية»', 'ok');
+      refresh();
+    });
+  };
+})();
 boot(); </script> </body> </html> 
