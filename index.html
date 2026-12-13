@@ -1446,4 +1446,206 @@ A.bhKind = k => {
     };
   }
 })();
+/* ---------- الهيئة التدريسية: أيقونة وحدة تجمع المدرسين والمشرفين + تبليغات الكادر ونشاطهم + قائمة أعضاء الهيئة (الصفة، التخصص، المواد، عدد الحصص) ---------- */
+(function(){
+  var TITLES = ['مدير', 'معاون', 'مرشد تربوي', 'مدرس'];
+  var dig = function(s){ return String(s == null ? '' : s).replace(/[٠-٩]/g, function(d){ return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[۰-۹]/g, function(d){ return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); }); };
+  var perN = function(v){ var n = parseInt(dig(v).trim(), 10); return n > 0 && n <= 60 ? n : 0; };
+  var titleOf = function(u){
+    if (u.title && TITLES.indexOf(u.title) >= 0) return u.title;
+    if (u.role === 'admin') return 'مدير';
+    if (u.role === 'supervisor') return 'معاون';
+    if (u.role === 'counselor' || u.counsel) return 'مرشد تربوي';
+    return 'مدرس';
+  };
+  var phoneOf = function(u){ var p = String(u.phone || u.username || ''); return /^07\d{9}$/.test(p) ? p : ''; };
+  var totPer = function(asg){ return (asg || []).reduce(function(s, a){ return s + (Number(a.per) > 0 ? Number(a.per) : 0); }, 0); };
+  var missPer = function(asg){ return (asg || []).filter(function(a){ return !(Number(a.per) > 0); }).length; };
+  var hisa = function(n){ return n === 1 ? 'حصة واحدة' : n === 2 ? 'حصتان' : n + (n >= 3 && n <= 10 ? ' حصص' : ' حصة'); };
+
+  /* الأيقونة الجديدة بمكان «المدرسون والمشرفون»، و«التبليغات للكادر» تنتقل داخلها */
+  ADMIN_TILES.push(['faculty', 'briefcase', 'الهيئة التدريسية', 'staff'], ['members', 'user', 'أعضاء الهيئة التدريسية', 'staff']);
+  TILE_C.faculty = 'green'; TILE_C.members = 'blue'; TILE_C.staff = TILE_C.staff || 'purple';
+  var iS = ADMIN_FIXED_ORDER.indexOf('staff'); if (iS >= 0) ADMIN_FIXED_ORDER.splice(iS, 1, 'faculty');
+  var iN = ADMIN_FIXED_ORDER.indexOf('staffnote'); if (iN >= 0) ADMIN_FIXED_ORDER.splice(iN, 1);
+  var _ot = orderedTiles;
+  orderedTiles = function(){
+    var hide = { staff: 1, staffnote: 1, members: 1 };
+    return _ot.apply(this, arguments).filter(function(t){ return !hide[t[0]]; }).map(function(t){
+      return t[0] === 'faculty' ? [t[0], t[1], t[2], can('staff') ? 'staff' : 'announce'] : t;
+    });
+  };
+
+  var css = document.createElement('style'); css.id = 'tk-faculty-css';
+  var base = (document.getElementById('adm-tiles-css') || {}).textContent || '';
+  css.textContent = base.replace(/#admTiles/g, '#facTiles')
+    + '#facTiles{margin-bottom:12px}'
+    + '.tkfac-sum{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:4px}'
+    + '.tkfac-row{display:flex;align-items:center;gap:10px;width:100%;padding:11px 2px;border:0;border-bottom:1px solid var(--line);background:none;text-align:right;cursor:pointer;color:inherit;font:inherit}'
+    + '.tkfac-row:last-child{border-bottom:0}'
+    + '.tkfac-row .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}'
+    + '.tkfac-row .t b{font-size:14.5px}'
+    + '.tkfac-row .t small{color:var(--mut);font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}'
+    + '.tkfac-per{flex:none;min-width:48px;text-align:center;border-radius:12px;padding:5px 6px;background:var(--soft);font-weight:800;font-size:16px;line-height:1.1}'
+    + '.tkfac-per small{display:block;font-size:10.5px;font-weight:600;color:var(--mut)}'
+    + '.tkfac-filt{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;margin-bottom:10px;-webkit-overflow-scrolling:touch}'
+    + '.tkfac-filt .chip{flex:none;white-space:nowrap}'
+    + '.tkasg{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;margin-bottom:6px;background:var(--card)}'
+    + '.tkasg .t{flex:1;min-width:0;font-size:13.5px;overflow-wrap:anywhere}'
+    + '.tkasg .p{display:flex;align-items:center;gap:4px;flex:none;margin:0}'
+    + '.tkasg .p input{width:56px;padding:6px 4px;text-align:center;min-height:0;height:36px}'
+    + '.tkasg .p small{color:var(--mut);font-size:12px}'
+    + '.tkasg .x{border:0;background:none;color:var(--bad);cursor:pointer;font-size:16px;padding:4px;flex:none}'
+    + '.tkfac-kv{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}'
+    + '.tkfac-kv span{color:var(--mut)}'
+    + '.tkfac-kv b{text-align:left;overflow-wrap:anywhere}'
+    + '.tkfac-sub{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:13.5px}';
+  document.head.appendChild(css);
+
+  async function staffAll(){
+    var l = (await DB.list('staff')).map(function(j){ return Object.assign({}, j, { uid: j._id }); });
+    l.sort(function(a, b){
+      return ((a.active === false) - (b.active === false)) || (TITLES.indexOf(titleOf(a)) - TITLES.indexOf(titleOf(b))) || String(a.name || '').localeCompare(String(b.name || ''), 'ar');
+    });
+    return l;
+  }
+
+  /* شاشة «الهيئة التدريسية»: ثلاث أيقونات */
+  ADM.faculty = async function(c){
+    if (!can('staff') && !can('announce')) return A.adm('home');
+    var t = [];
+    if (can('staff')) t.push(['staff', 'shield', 'المدرسون والمشرفون']);
+    if (can('announce')) t.push(['staffnote', 'msg', 'التبليغات ونشاط الكادر']);
+    if (can('staff')) t.push(['members', 'user', 'أعضاء الهيئة التدريسية']);
+    c.innerHTML = '<div class="tiles" id="facTiles">' + t.map(function(o){ return '<button class="tile" data-k="' + o[0] + '" onclick="A.adm(\'' + o[0] + '\')">' + tileIc(o[0], o[1]) + '<span>' + o[2] + '</span></button>'; }).join('') + '</div><div id="facSum"></div>';
+    if (!can('staff')) return;
+    try {
+      var l = (await staffAll()).filter(function(u){ return u.active !== false; });
+      var box = document.getElementById('facSum'); if (!box) return;
+      var cnt = {}; l.forEach(function(u){ var k = titleOf(u); cnt[k] = (cnt[k] || 0) + 1; });
+      var per = l.reduce(function(s, u){ return s + totPer(u.assign); }, 0);
+      box.innerHTML = '<div class="card" style="padding:12px 14px;text-align:center"><b>عدد أعضاء الهيئة التدريسية: ' + l.length + '</b>'
+        + '<div class="tkfac-sum">' + TITLES.filter(function(k){ return cnt[k]; }).map(function(k){ return '<span class="tag">' + k + ': ' + cnt[k] + '</span>'; }).join('')
+        + (per ? '<span class="tag pri">مجموع الحصص: ' + per + '</span>' : '') + '</div></div>';
+    } catch(e){}
+  };
+
+  /* «أعضاء الهيئة التدريسية»: القائمة مع فلتر الصفة */
+  function subjLine(asg){
+    var m = {}, order = [];
+    (asg || []).forEach(function(a){ if (!m[a.subj]) { m[a.subj] = 0; order.push(a.subj); } m[a.subj]++; });
+    return order.map(function(s){ return esc(s) + (m[s] > 1 ? ' (' + m[s] + ' شعب)' : ''); }).join('، ');
+  }
+  ADM.members = async function(c){
+    if (!can('staff')) return A.adm('home');
+    c.innerHTML = loadingHTML();
+    var l = await staffAll();
+    S.staffList = l;
+    var f = S.facF && (S.facF === 'all' || TITLES.indexOf(S.facF) >= 0) ? S.facF : 'all'; S.facF = f;
+    var cnt = { all: l.length }; l.forEach(function(u){ var k = titleOf(u); cnt[k] = (cnt[k] || 0) + 1; });
+    var shown = f === 'all' ? l : l.filter(function(u){ return titleOf(u) === f; });
+    var chips = '<div class="chips tkfac-filt">' + [['all', 'الكل']].concat(TITLES.map(function(k){ return [k, k]; })).map(function(o){
+      return '<button class="chip' + (f === o[0] ? ' on' : '') + '" onclick="S.facF=\'' + o[0] + '\';refresh()">' + o[1] + ' (' + (cnt[o[0]] || 0) + ')</button>';
+    }).join('') + '</div>';
+    c.innerHTML = '<button class="btn pri block" style="margin-bottom:12px" onclick="A.editStaff()">' + icon('plus', 'sm') + 'إضافة مدرس أو مشرف</button>' + chips
+      + (shown.length ? '<div class="card" style="padding:2px 12px">' + shown.map(function(u){
+        var p = totPer(u.assign), sl = subjLine(u.assign);
+        return '<button class="tkfac-row" onclick="A.facCard(\'' + u.uid + '\')"><span class="num">' + icon(u.role === 'teacher' || u.role === 'counselor' ? 'book' : 'shield', 'sm') + '</span>'
+          + '<div class="t"><b>' + esc(u.name) + (u.active === false ? ' <span class="tag bad">موقوف</span>' : '') + '</b>'
+          + '<small><span class="tag pri">' + titleOf(u) + '</span>' + (u.spec ? ' · التخصص: ' + esc(u.spec) : ' · <span class="muted">التخصص غير مكتوب</span>') + '</small>'
+          + (sl ? '<small>المواد: ' + sl + '</small>' : '') + '</div>'
+          + (u.assign && u.assign.length ? '<span class="tkfac-per">' + (p || '—') + '<small>حصة</small></span>' : '') + '</button>';
+      }).join('') + '</div>' : emptyHTML(f === 'all' ? 'لا يوجد أعضاء بعد' : 'لا يوجد أحد بصفة «' + f + '»', 'user'));
+  };
+
+  /* بطاقة العضو: رقمه، مواده وحصصه، وأزرار التعديل والبطاقة والرمز الجديد */
+  A.facCard = function(id){
+    var u = (S.staffList || []).find(function(s){ return s.uid === id; }); if (!u) return;
+    var ph = phoneOf(u), asg = u.assign || [], p = totPer(asg), miss = missPer(asg);
+    var kv = function(k, v){ return '<div class="tkfac-kv"><span>' + k + '</span><b>' + v + '</b></div>'; };
+    var html = '<div style="margin:-4px 0 8px;display:flex;flex-wrap:wrap;gap:6px"><span class="tag pri">' + titleOf(u) + '</span>' + (ROLE_NAME[u.role] && ROLE_NAME[u.role] !== titleOf(u) ? '<span class="tag">حساب: ' + esc(ROLE_NAME[u.role]) + '</span>' : '')
+      + (u.counsel || u.role === 'counselor' ? '<span class="tag warn">' + icon('heart', 'sm') + ' الإرشاد التربوي</span>' : '') + (u.active === false ? '<span class="tag bad">موقوف</span>' : '') + '</div>'
+      + kv('التخصص', u.spec ? esc(u.spec) : '<span class="muted">غير مكتوب</span>')
+      + (ph ? kv('رقم الموبايل', '<a dir="ltr" href="tel:' + ph + '" style="color:var(--pri2)">' + ph + '</a>') : kv('اسم المستخدم', '<span dir="ltr">' + esc(u.username || '') + '</span>'))
+      + kv('عدد الحصص بالأسبوع', asg.length ? (p ? String(p) : '—') + (miss && p ? ' <small class="muted">(' + miss + ' تكليف بدون عدد)</small>' : '') : '<span class="muted">لا توجد تكليفات</span>')
+      + (asg.length ? '<div class="sec-t" style="margin-top:12px">المواد المكلف بها</div>' + asg.map(function(a){
+        return '<div class="tkfac-sub"><span>' + esc(a.subj) + ' · ' + esc(clsName(a.cls)) + ' / ' + esc(a.sec) + '</span><b>' + (Number(a.per) > 0 ? hisa(Number(a.per)) : '<span class="muted">—</span>') + '</b></div>';
+      }).join('') : '')
+      + '<div class="btns" style="margin-top:14px"><button class="btn pri" onclick="A.closeModal();A.editStaff(\'' + id + '\')">' + icon('edit', 'sm') + 'تعديل</button>'
+      + '<button class="btn ok" onclick="A.closeModal();A.staffCard(\'' + id + '\')">' + icon('whatsapp', 'sm') + 'بطاقة الدخول</button></div>'
+      + (u.role !== 'admin' && S.me && S.me.role === 'admin' && typeof A.tkReset === 'function' ? '<button class="btn block" style="margin-top:8px" onclick="A.closeModal();A.tkReset(\'' + id + '\')">' + icon('key', 'sm') + 'رمز جديد (إذا نسي الرمز)</button>' : '');
+    openModal(u.name, html);
+  };
+
+  /* شاشة الحساب: الصفة والتخصص، وعدد الحصص لكل تكليف */
+  var _edit = A.editStaff;
+  A.editStaff = function(id){
+    var r = _edit.apply(this, arguments);
+    var nI = document.getElementById('sfN');
+    if (!nI || !S.ed || (S.ed.id || '') !== (id || '')) return r;
+    var x = id && (S.staffList || []).find(function(s){ return s.uid === id; });
+    S.ed.title = x && TITLES.indexOf(x.title) >= 0 ? x.title : '';
+    var cur = x ? titleOf(x) : 'مدرس';
+    var l = nI.closest('label');
+    if (l && !document.getElementById('sfT')) l.insertAdjacentHTML('afterend',
+      '<div class="sec-t" style="margin-top:4px">الصفة</div><div class="chips" id="sfT" style="margin-bottom:6px">' + TITLES.map(function(k){ return '<button type="button" class="chip' + (k === cur ? ' on' : '') + '" onclick="A.sfTitle(\'' + k + '\')">' + k + '</button>'; }).join('') + '</div>'
+      + '<p class="hint" style="margin:0 0 8px">الصفة تظهر بقائمة أعضاء الهيئة فقط، والصلاحيات تتحدد من نوع الحساب.</p>'
+      + '<label class="f"><span>التخصص</span><input class="in" id="sfSp" value="' + esc(x && x.spec || '') + '" placeholder="مثال: رياضيات، لغة عربية، تاريخ"></label>');
+    var ab = document.querySelector('#mdb button[onclick="A.asgAdd()"]');
+    if (ab && !document.getElementById('asP')) ab.insertAdjacentHTML('beforebegin', '<label class="f"><span>عدد الحصص بالأسبوع (لكل شعبة)</span><input class="in" id="asP" type="number" inputmode="numeric" min="0" max="60" placeholder="مثال: 4"></label>');
+    return r;
+  };
+  A.sfTitle = function(k){
+    if (!S.ed) return; S.ed.title = k;
+    $$('#sfT .chip').forEach(function(b){ b.classList.toggle('on', b.textContent === k); });
+  };
+  renderAsg = function(){
+    var c = document.getElementById('sfAsg'); if (!c || !S.ed) return;
+    var a = S.ed.assign || [];
+    if (!a.length) { c.innerHTML = '<p class="hint" style="margin-top:0">لا توجد تكليفات بعد.</p>'; return; }
+    c.innerHTML = a.map(function(e, f){
+      return '<div class="tkasg"><span class="t">' + esc(clsName(e.cls)) + ' / ' + esc(e.sec) + ' · <b>' + esc(e.subj) + '</b></span>'
+        + '<label class="p"><input class="in" type="number" inputmode="numeric" min="0" max="60" value="' + (Number(e.per) > 0 ? Number(e.per) : '') + '" placeholder="—" oninput="A.asgPer(' + f + ',this.value)" aria-label="عدد الحصص"><small>حصة</small></label>'
+        + '<button type="button" class="x" onclick="A.asgDel(' + f + ')" aria-label="حذف">✕</button></div>';
+    }).join('') + '<div class="small muted" id="asgTot" style="margin:2px 2px 10px"></div>';
+    asgTot();
+  };
+  function asgTot(){
+    var t = document.getElementById('asgTot'); if (!t || !S.ed) return;
+    var a = S.ed.assign || [], p = totPer(a), m = missPer(a);
+    t.textContent = 'مجموع الحصص بالأسبوع: ' + p + (m ? ' (' + m + ' تكليف بدون عدد حصص)' : '');
+  }
+  A.asgPer = function(i, v){
+    var a = S.ed && S.ed.assign && S.ed.assign[i]; if (!a) return;
+    var n = perN(v); if (n) a.per = n; else delete a.per;
+    asgTot();
+  };
+  A.asgAdd = function(){
+    var e = val('asC'), f = val('asS'), g = val('asJ'), n = perN(val('asP'));
+    if (!g) return toast('اختر المادة', 'bad');
+    var h = S.classes.find(function(j){ return j.id === e; }); if (!h) return;
+    var secs = f === '*' ? (h.sections || []) : [f];
+    secs.forEach(function(s){
+      var ex = S.ed.assign.find(function(k){ return k.cls === e && k.sec === s && k.subj === g; });
+      if (ex) { if (n) ex.per = n; }
+      else { var o = { cls: e, sec: s, subj: g }; if (n) o.per = n; S.ed.assign.push(o); }
+    });
+    var pI = document.getElementById('asP'); if (pI) pI.value = '';
+    renderAsg();
+  };
+
+  /* الحفظ: تنضاف الصفة والتخصص لنفس سجل المدرس (الحساب الجديد والتعديل وحساب الإدارة) */
+  var _save = A.saveStaff;
+  A.saveStaff = async function(){
+    var sp = document.getElementById('sfSp');
+    if (!sp || !S.ed) return _save.apply(this, arguments);
+    var ex = { spec: sp.value.trim().slice(0, 80) };
+    if (S.ed.title) ex.title = S.ed.title;
+    var d = DB, os = d.set, ou = d.update;
+    d.set = function(c, id, data){ var a = [].slice.call(arguments); if (c === 'staff' && data && typeof data === 'object') a[2] = Object.assign({}, data, ex); return os.apply(d, a); };
+    d.update = function(c, id, data){ var a = [].slice.call(arguments); if (c === 'staff' && data && typeof data === 'object') a[2] = Object.assign({}, data, ex); return ou.apply(d, a); };
+    try { return await _save.apply(this, arguments); }
+    finally { d.set = os; d.update = ou; }
+  };
+})();
 boot(); </script> </body> </html> 
