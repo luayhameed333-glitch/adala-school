@@ -1669,4 +1669,226 @@ A.bhKind = k => {
     finally { d.set = os; d.update = ou; }
   };
 })();
+// ---------- بوابة الإدارة: أيقونة «دليل الاستخدام» (كلها مكتوبة داخل الموقع، ما تقرا ولا تكتب أي شي بقاعدة المدرسة) ----------
+(function(){
+  /* خطوات المدرسة الجديدة: التأشير ينحفظ بهذا الجهاز فقط */
+  var STEPS = [
+    ['classes', 'الصفوف والمواد', 'أضف صفوف مدرستك وشعبها وموادها. كل الأيقونات الباقية تعتمد عليها.'],
+    ['students', 'الطلاب', 'من «شؤون الطلبة» اختر الشعبة والصق أسماء طلابها، وتنولد كوداتهم وحدها.'],
+    ['faculty', 'الكادر', 'من «الهيئة التدريسية» أضف المدرسين برقم موبايلهم وكلّفهم بموادهم، وأرسل لكل واحد بطاقة الدخول.'],
+    ['tables', 'الجدول', 'من «الجداول» انشر جدول الدروس الأسبوعي، والأفضل مكتوب حتى تنحسب حصص المدرسين وحدها.'],
+    ['students', 'طباعة الكودات', 'من «شؤون الطلبة» اضغط «طباعة الكودات» ووزّع البطاقات على الطلاب حتى يدخل أولياء الأمور.']
+  ];
+
+  /* شرح كل أيقونة: [المفتاح، الشرح، الخطوات، ملاحظة] */
+  var TILES = [
+    ['classes', 'تضيف بيها صفوف مدرستك وشعب كل صف ومواده. هذا أول شي تسويه بالمدرسة الجديدة.',
+      ['اضغط «إضافة صفوف جاهزة» وأشّر على صفوف مدرستك.', 'حدّد عدد الشعب لكل صف بزر + و −، واضغط «إضافة».', 'راجع مواد كل صف، وعدّل أي صف بزر «تعديل».', 'رتّب الصفوف بالأسهم، لأن الترتيب يُستعمل لترحيل الطلاب آخر السنة.', 'اضغط «فحص المواد» حتى يدلّك على أي خطأ بالمواد.'],
+      'الشعبة اللي بيها طلاب ما تنحذف إلا بعد ما تنقلهم.'],
+    ['students', 'قوائم الطلاب لكل شعبة. كل طالب يطلعله كود خاص، يدخل بيه ولي أمره للتطبيق.',
+      ['اختر الصف والشعبة.', 'اضغط «لصق قائمة أسماء» والصق الأسماء، كل اسم بسطر، أو «إضافة طالب» لطالب واحد.', 'اضغط على اسم أي طالب حتى تعدّله أو تنقله أو ترسل بطاقته لولي الأمر.', 'اضغط «طباعة الكودات» حتى تطبع بطاقة لكل طالب.', 'اضغط «تحديد طلاب» حتى تطبع أو تنقل أو تحذف مجموعة مرة وحدة.'],
+      'التسلسل والأرقام ببداية الأسطر تنحذف وحدها، والأسماء المكررة تنتجاهل.'],
+    ['faculty', 'حسابات المدرسين والمشرفين وموادهم، وتبليغات الكادر، وقائمة أعضاء الهيئة التدريسية.',
+      ['افتح «المدرسون والمشرفون» واضغط «إضافة مدرس أو مشرف».', 'اكتب الاسم ورقم موبايل المدرس، ورمزاً من 6 أحرف أو أرقام على الأقل.', 'أضف المواد والشعب اللي يدرّسها، واحفظ.', 'أرسل له «بطاقة الدخول» بالواتساب. بيها QR يدخل بيه مباشرة.', '«أعضاء الهيئة التدريسية» تعرض الصفة والتخصص وعدد الحصص، و«التبليغات ونشاط الكادر» ترسل تبليغ للكادر وتعرض منو اطّلع عليه.'],
+      'المشرف (المعاون) يدخل بوابة الإدارة بالصلاحيات اللي تأشرها له.'],
+    ['grades', 'رصد درجات الامتحانات ونشرها لأولياء الأمور، وكل ولي أمر يشوف درجات ابنه بس.',
+      ['اختر الصف والشعبة والمادة والامتحان.', 'اكتب الدرجات بـ«إدخال سريع»، أو انسخها من إكسل أو واتساب بـ«لصق ذكي».', 'اضغط «نشر لأولياء الأمور»، أو «حفظ مسودة» إذا بعدك ما كملت.', 'إذا انرفعت لامتحان غلط اضغط «نقل لامتحان آخر»، وللتصحيح «تعديل الدرجات».'],
+      'الطالب الغايب عن الامتحان اكتب له «غ».'],
+    ['announce', 'تبليغ يوصل لأولياء الأمور: للمدرسة كلها، أو لصف، أو لشعبة وحدة.',
+      ['اضغط «تبليغ جديد».', 'اختر لمن يوصل: كل المدرسة، أو صف، أو شعبة.', 'اكتب العنوان والنص واضغط «إرسال لأولياء الأمور».'],
+      'التبليغات تنحذف وحدها بعد 30 يوم.'],
+    ['summons', 'استدعاء ولي أمر للمدرسة بنموذج جاهز، ومتابعة منو حضر، وطلبات الاستدعاء من المدرسين.',
+      ['اضغط «استدعاء جديد» واختر الطالب.', 'اكتب السبب، ويوم المراجعة ينحسب وحده (بدون الجمعة والسبت).', 'اختر النموذج الجاهز أو اكتب بيدك، واضغط «إرسال الاستدعاء لولي الأمر».', 'من «المتابعة» تشوف منو شاف الاستدعاء، وتأشّر إذا لم يحضر.', 'من «طلبات المدرسين» توافق على طلب المدرس أو ترفضه.'],
+      'الملاحظة الداخلية تنحفظ بسجل الطالب وما يشوفها ولي الأمر.'],
+    ['absence', 'تسجيل الحضور والغياب والإجازات، والإنذارات، وكشف الغياب اليومي.',
+      ['اختر الصف والشعبة واليوم.', 'لكل طالب اختر: حاضر، أو غائب، أو مجاز.', 'اضغط «حفظ وإرسال الحضور والغياب»، فيوصل لولي أمر الغائب.', 'من «إنذارات الغياب» تطلع الإنذارات (الأولي والثاني والنهائي) للطلاب المستحقين، وترسلها أنت بعد ما تراجعها.', 'من «كشف الغياب اليومي» تشوف غيابات اليوم وتطبعها.'],
+      'المجاز ما ينحسب غياب.'],
+    ['behavior', 'ملاحظات إيجابية وسلبية عن الطالب، وشهادات تقدير، كلها توصل لولي الأمر.',
+      ['اختر الشعبة واضغط على اسم الطالب.', 'اختر: ملاحظة إيجابية، أو ملاحظة سلبية، أو منح شهادة تقديرية.', 'اكتب الملاحظة أو اختر وحدة جاهزة، واضغط «حفظ وإرسال لولي الأمر».'],
+      ''],
+    ['tables', 'جدول الدروس الأسبوعي وجداول الامتحانات، تنشرها لأولياء الأمور والكادر.',
+      ['اختر «جدول الدروس الأسبوعي» أو «جدول الامتحانات»، واضغط زر الإضافة.', 'اختر لمن: كل المدرسة، أو صف، أو شعبة.', 'ارفع صورة الجدول أو صوّره بالكاميرا، أو اكتبه بيدك.', 'اضغط «حفظ ونشر لأولياء الأمور».'],
+      'الجدول المكتوب بيدك يحسب عدد حصص كل مدرس وحده بالهيئة التدريسية.'],
+    ['calendar', 'مواعيد المدرسة: امتحانات، عطل، اجتماعات، وأي موعد مهم.',
+      ['اكتب عنوان الموعد وتاريخه ونوعه.', 'خلّي علامة «إشعار أولياء الأمور والمدرسين الآن» إذا تريده يوصل هسه، أو شيلها.', 'اضغط «إضافة إلى التقويم».'],
+      'يوصل تذكير قبل الموعد بيوم، وتكدر ترسل التذكير بيدك من زر الجرس.'],
+    ['counsel', 'حالات الطلاب ورسائل أولياء الأمور للمرشد التربوي، والخطط العلاجية والمتابعات.',
+      ['من «إضافة حالة» ابحث باسم الطالب واختره.', 'أشّر الحالة واكتب التفاصيل. تكدر تخليها تظهر للمدرسين ويّا ملاحظة لهم.', 'اكتب الخطة العلاجية وموعد المتابعة.', 'من «الإحصائية» تطبع التقرير الإحصائي للإرشاد.'],
+      'ملاحظات المرشد الخاصة ما يشوفها لا ولي الأمر ولا المدرسين.'],
+    ['log', 'كل عملية تنسوى بالمنصة: منو سوّاها ومتى.',
+      ['افتح السجل وتصفح العمليات.', 'تكدر تحذف العمليات الأقدم من شهر حتى يخف السجل.'],
+      'حذف السجل للمدير فقط، وما يرجع بعد الحذف.'],
+    ['results', 'النتيجة النهائية لكل طالب (ناجح، مكمل، راسب)، وطباعة بطاقات الدرجات.',
+      ['اكتب أقصى عدد مواد للإكمال واسم مدير المدرسة للتوقيع.', 'اختر الصف والشعبة وراجع النتائج.', 'اضغط «طباعة النتائج» (ورقة لكل طالب) أو «طباعة قائمة الشعبة».', 'اضغط «إرسال النتائج إلى أولياء الأمور».'],
+      'تكدر تحجب النتيجة لحين تسليم الكتب، وتوصل وحدها لما تأشّر إن الطالب سلّمها.'],
+    ['parents', 'تعرف منو من أولياء الأمور دخل التطبيق وفعّل الإشعارات، ومنو بعده ما دخل.',
+      ['اختر الصف والشعبة.', 'شوف «دخلوا» و«لم يدخلوا» ونسبة الإشعارات.', 'لمن ما دخل اضغط «إرسال بطاقة الطالب»، أو اطبع قائمة اللي ما دخلوا.'],
+      ''],
+    ['stats', 'أرقام المدرسة بنظرة وحدة: نسبة النجاح ومعدل كل مادة، وأكثر الطلاب غياباً.',
+      ['اختر الصف والامتحان.', 'تطلع نسبة النجاح ومعدل كل مادة.', 'تحتها أكثر الطلاب غياباً ومنو تجاوز الحد.'],
+      ''],
+    ['year', 'آخر السنة: ترحّل الناجحين للصف الأعلى وتبدي سنة دراسية جديدة.',
+      ['نزّل «نسخة من درجات السنة» و«نسخة احتياطية شاملة» قبل كل شي.', 'راجع الطلاب، والناجح يكون مؤشّر.', 'اكتب السنة الجديدة واضغط «إغلاق السنة وتصفير البيانات».'],
+      'الدرجات والغيابات تتصفّر وما ترجع إلا من النسخة الاحتياطية. الكودات تبقى نفسها.'],
+    ['school', 'بيانات المدرسة واسمها وشعارها، والنسخ الاحتياطي، ورمز المدرسة للكادر.',
+      ['أول شي بـ«إعدادات المدرسة» تلگى «رمز مدرستك للكادر»، يحتاجه المدرس أول مرة على جهاز جديد.', 'بنفس الصفحة عدّل الاسم والشعار والسنة الدراسية ودرجة النجاح وحد الغياب والامتحانات.', 'من «معلومات مدرستي» تلگى روابط تحميل التطبيق للأندرويد والآيفون.', 'من «النسخ الاحتياطي» تنزّل نسخة من بيانات المدرسة لهاتفك.'],
+      '']
+  ];
+
+  /* أسئلة شائعة */
+  var FAQ = [
+    ['مدرس نسى الرمز (كلمة السر)، شسوي؟', 'افتح «الهيئة التدريسية» ← «أعضاء الهيئة التدريسية» ← اضغط على اسمه ← «رمز جديد»، واكتب رمزاً جديداً وأرسل له بطاقة الدخول الجديدة. الرمز القديم وبطاقته يتوقفون، ومواده تبقى مثل ما هي. الرمز الجديد يعطيه مدير المدرسة فقط.'],
+    ['ولي أمر ما يوصله إشعار', 'خلي ولي الأمر يفتح التطبيق ويدخل بكود الطالب، ويضغط «تفعيل الإشعارات» ويسمح بيها من الهاتف. تكدر تتأكد من «سجل الدخول للمنصة» إذا مفعّل الإشعارات. وحتى بدون إشعار، كل الرسائل تظهر داخل التطبيق.'],
+    ['شلون أنقل طالب لشعبة ثانية؟', 'افتح «شؤون الطلبة» ← اضغط على اسم الطالب ← «نقل الطالب إلى شعبة أو صف آخر». درجاته وغياباته وكوده يبقون نفسهم، فما يحتاج ولي الأمر بطاقة جديدة. ولنقل مجموعة اضغط «تحديد طلاب».'],
+    ['ولي أمر ضيّع كود الطالب', 'افتح «شؤون الطلبة»، ابحث باسم الطالب، اضغط عليه واختر «إرسال البطاقة (صورة)».'],
+    ['المدرس الجديد شلون يدخل؟', 'يفتح «بوابة الكادر التدريسي» ويمسح رمز QR من بطاقة الدخول، أو يكتب رقم موبايله والرمز. إذا طلب رمز المدرسة تلگاه بأول «إعدادات المدرسة» باسم «رمز مدرستك للكادر».'],
+    ['رفعت درجات لامتحان غلط', 'افتح «الدرجات»، اختر الامتحان الغلط، واضغط «نقل لامتحان آخر». الدرجات تنتقل مثل ما هي، ويوصل لأولياء الأمور إشعار بالتصحيح.'],
+    ['شلون أعطي المعاون صلاحيات؟', 'افتح «الهيئة التدريسية» ← «المدرسون والمشرفون» ← حسابه ← «تعديل»، واختر نوع الحساب «مشرف» وأشّر الصلاحيات اللي تريدها.'],
+    ['شلون أحفظ نسخة من بيانات المدرسة؟', 'افتح «إعدادات المدرسة» ← «النسخ الاحتياطي» ← «تنزيل النسخة الاحتياطية». البيانات أصلاً محفوظة بالسحابة، وهاي نسخة إضافية بهاتفك.']
+  ];
+
+  ADMIN_TILES.push(['guide', 'book', 'دليل الاستخدام', 'students']);
+  TILE_C.guide = 'teal';
+  if (ADMIN_FIXED_ORDER.indexOf('guide') < 0) ADMIN_FIXED_ORDER.push('guide');
+  /* الدليل يظهر لكل من يدخل بوابة الإدارة، مهما كانت صلاحياته */
+  var PK = ['students', 'grades', 'attendance', 'summons', 'announce', 'staff', 'settings', 'stats', 'year', 'backup', 'counsel'];
+  var _ot2 = orderedTiles;
+  orderedTiles = function(){
+    var k = PK.find(function(p){ return can(p); }) || 'students';
+    return _ot2.apply(this, arguments).map(function(t){ return t[0] === 'guide' ? [t[0], t[1], t[2], k] : t; });
+  };
+
+  var css = document.createElement('style'); css.id = 'tk-guide-css';
+  css.textContent = ''
+    + '.tkg-srch{position:sticky;top:0;z-index:5;background:var(--bg);padding:2px 0 8px}'
+    + '.tkg-srch .in{min-height:46px;padding-inline-start:40px}'
+    + '.tkg-srch .ic{position:absolute;inset-inline-start:13px;top:15px;color:var(--mut)}'
+    + '.tkg-bar{height:7px;border-radius:9px;background:var(--soft);overflow:hidden;margin:8px 0 2px}'
+    + '.tkg-bar i{display:block;height:100%;background:var(--ok);border-radius:9px;transition:width .25s}'
+    + '.tkg-st{display:flex;align-items:flex-start;gap:10px;padding:11px 2px;border-bottom:1px solid var(--line)}'
+    + '.tkg-st:last-child{border-bottom:0}'
+    + '.tkg-st input{width:22px;height:22px;flex:none;margin-top:2px;accent-color:var(--ok)}'
+    + '.tkg-st .t{flex:1;min-width:0;font-size:13.5px;line-height:1.6;color:var(--mut)}'
+    + '.tkg-st .t b{display:block;color:var(--ink);font-size:14.5px}'
+    + '.tkg-st.done .t b{text-decoration:line-through;color:var(--mut)}'
+    + '.tkg-st .btn{flex:none}'
+    + '.tkg-it{border-bottom:1px solid var(--line)}'
+    + '.tkg-it:last-child{border-bottom:0}'
+    + '.tkg-it>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:10px 2px;cursor:pointer;font-weight:700;font-size:14.5px}'
+    + '.tkg-it>summary::-webkit-details-marker{display:none}'
+    + '.tkg-it>summary .tic{width:36px;height:36px;flex:none}'
+    + '.tkg-it>summary .tic .ic{width:19px;height:19px}'
+    + '.tkg-it>summary span.n{flex:1;min-width:0}'
+    + '.tkg-it>summary .chv{transition:transform .2s;color:var(--mut)}'
+    + '.tkg-it[open]>summary .chv{transform:rotate(-90deg)}'
+    + '.tkg-b{padding:0 4px 14px;font-size:14px;line-height:1.75}'
+    + '.tkg-b p{margin:0 0 8px}'
+    + '.tkg-b ol{margin:0 0 8px;padding-inline-start:22px}'
+    + '.tkg-b ol li{margin-bottom:3px}'
+    + '.tkg-b .nt{background:var(--soft);border-radius:10px;padding:7px 10px;font-size:13px;color:var(--mut);margin-bottom:8px}'
+    + '.tkg-b img{display:block;width:100%;max-width:300px;margin:4px auto 10px;border:1px solid var(--line);border-radius:14px;background:var(--soft);aspect-ratio:360/460}'
+    + '.tkg-q>summary{font-size:14px}'
+    + '.tkg-empty{text-align:center;color:var(--mut);padding:18px 6px}'
+    + '.tkg-sup .ph{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)}'
+    + '.tkg-sup .ph:last-child{border-bottom:0}'
+    + '.tkg-sup .ph b{flex:1;direction:ltr;text-align:right;font-size:15.5px}'
+    + 'mark.tkg-hl{background:var(--warnbg);color:inherit;border-radius:4px;padding:0 2px}';
+  document.head.appendChild(css);
+
+  var doneKey = function(){ return 'tk_guide_done_' + (SCHOOL_CODE || 'x'); };
+  var getDone = function(){ var d = LS.get(doneKey(), []); return Array.isArray(d) ? d : []; };
+  var tileName = function(k){ var t = ADMIN_TILES.find(function(x){ return x[0] === k; }); return t ? t[2] : k; };
+  var tileIcon = function(k){ var t = ADMIN_TILES.find(function(x){ return x[0] === k; }); return t ? t[1] : 'info'; };
+  var canOpen = function(k){
+    if (k === 'counsel') return canCounsel();
+    if (k === 'school') return can('settings') || can('backup');
+    if (k === 'faculty') return can('staff') || can('announce');
+    var t = ADMIN_TILES.find(function(x){ return x[0] === k; });
+    return !!t && can(t[3]);
+  };
+  var openBtn = function(k){ return canOpen(k) ? '<button class="btn sm" onclick="A.adm(\'' + k + '\')">' + icon('chev', 'sm') + 'افتح</button>' : ''; };
+
+  function stepsHTML(){
+    var d = getDone(), n = d.length;
+    return '<div class="card" style="padding:12px 14px"><b>أول خطوات المدرسة الجديدة</b>'
+      + '<div class="tkg-bar"><i style="width:' + Math.round(n / STEPS.length * 100) + '%"></i></div>'
+      + '<small class="muted" id="tkgN">' + (n >= STEPS.length ? 'كملت كل الخطوات' : n + ' من ' + STEPS.length) + '</small>'
+      + STEPS.map(function(s, i){
+        var on = d.indexOf(i) >= 0;
+        return '<label class="tkg-st tkg-x' + (on ? ' done' : '') + '" data-s="' + esc(s[1] + ' ' + s[2] + ' ' + tileName(s[0])) + '">'
+          + '<input type="checkbox" ' + (on ? 'checked ' : '') + 'onchange="A.tkgStep(' + i + ',this.checked)">'
+          + '<span class="t"><b>' + (i + 1) + '. ' + s[1] + '</b>' + s[2] + '</span>' + openBtn(s[0]) + '</label>';
+      }).join('') + '</div>';
+  }
+  function tileHTML(o){
+    var k = o[0];
+    return '<details class="tkg-it tkg-x" data-s="' + esc(tileName(k) + ' ' + o[1] + ' ' + o[2].join(' ') + ' ' + o[3]) + '">'
+      + '<summary>' + tileIc(k, tileIcon(k)) + '<span class="n">' + tileName(k) + '</span>' + icon('chev', 'sm chv') + '</summary>'
+      + '<div class="tkg-b"><p>' + o[1] + '</p><ol>' + o[2].map(function(x){ return '<li>' + x + '</li>'; }).join('') + '</ol>'
+      + (o[3] ? '<div class="nt">' + icon('info', 'sm') + ' ' + o[3] + '</div>' : '')
+      + '<img loading="lazy" decoding="async" alt="' + esc(tileName(k)) + '" src="guide/' + k + '.webp">'
+      + openBtn(k) + '</div></details>';
+  }
+  function faqHTML(q){
+    return '<details class="tkg-it tkg-q tkg-x" data-s="' + esc(q[0] + ' ' + q[1]) + '"><summary>' + tileIc('x', 'info') + '<span class="n">' + q[0] + '</span>' + icon('chev', 'sm chv') + '</summary><div class="tkg-b"><p>' + q[1] + '</p></div></details>';
+  }
+  function supportHTML(){
+    return '<div class="card tkg-sup" style="padding:6px 14px">' + DEV.phones.map(function(p){
+      return '<div class="ph">' + icon('phone', 'sm') + '<b>' + p + '</b><a class="btn sm" href="tel:' + p + '">' + icon('phone', 'sm') + 'اتصال</a><a class="btn sm" href="https://wa.me/' + waNum(p) + '" target="_blank" rel="noopener" style="color:#25d366">' + icon('whatsapp', 'sm') + 'واتساب</a></div>';
+    }).join('') + '</div>';
+  }
+
+  ADM.guide = function(c){
+    var tiles = TILES.filter(function(o){ return o[0] !== 'counsel' || canCounsel() || can('counsel'); });
+    c.innerHTML = '<div class="tkg-srch" style="position:sticky"><div style="position:relative">' + icon('search', 'sm') + '<input class="in" id="tkgQ" type="search" placeholder="ابحث بكلمة، مثل: غياب، كود، رمز" oninput="A.tkgFind(this.value)" autocomplete="off"></div></div>'
+      + '<div id="tkgBody">'
+      + '<div class="tkg-sec">' + stepsHTML() + '</div>'
+      + '<div class="tkg-sec"><div class="sec-t">شرح الأيقونات</div><div class="card" style="padding:2px 12px">' + tiles.map(tileHTML).join('') + '</div></div>'
+      + '<div class="tkg-sec"><div class="sec-t">أسئلة شائعة</div><div class="card" style="padding:2px 12px">' + FAQ.map(faqHTML).join('') + '</div></div>'
+      + '<div class="tkg-sec tkg-keep"><div class="sec-t">الدعم الفني</div>' + supportHTML() + '</div>'
+      + '</div><div class="tkg-empty" id="tkgE" style="display:none">ما لگينا شي بهالكلمة. جرّب كلمة ثانية، أو اتصل بالدعم الفني.</div>';
+  };
+
+  A.tkgStep = function(i, on){
+    var d = getDone().filter(function(x){ return x !== i; }); if (on) d.push(i);
+    LS.set(doneKey(), d);
+    var box = document.querySelector('#tkgBody .tkg-sec'); if (!box) return;
+    var q = (document.getElementById('tkgQ') || {}).value || '';
+    box.innerHTML = stepsHTML(); if (q) A.tkgFind(q);
+  };
+
+  /* البحث: يطابق الكلمة بدون تشكيل ولا همزات، ويفتح الشرح اللي بيه الكلمة */
+  A.tkgFind = function(v){
+    var q = normAr(v || '');
+    var words = q.split(' ').filter(Boolean);
+    var any = false;
+    document.querySelectorAll('#tkgBody .tkg-sec').forEach(function(sec){
+      var shown = 0;
+      sec.querySelectorAll('.tkg-x').forEach(function(el){
+        var hay = normAr(el.getAttribute('data-s') || '');
+        var ok = !words.length || words.every(function(w){ return hay.indexOf(w) >= 0; });
+        el.style.display = ok ? '' : 'none';
+        if (el.tagName === 'DETAILS') el.open = !!words.length && ok;
+        if (ok) shown++;
+      });
+      var keep = sec.classList.contains('tkg-keep');
+      sec.style.display = (shown || keep || !words.length) ? '' : 'none';
+      if (shown && words.length) any = true;
+    });
+    var e = document.getElementById('tkgE'); if (e) e.style.display = (words.length && !any) ? '' : 'none';
+  };
+
+  /* فتح الدليل ما يقرا أي شي من قاعدة البيانات (حتى قائمة الصفوف) */
+  var _va = VIEWS.admin;
+  VIEWS.admin = async function(c){
+    if (c === 'guide' && S.me && isManager() && gateOK('admin')) {
+      if (S.slot !== 'admin') useSlot('admin');
+      S.ctx = 'admin'; S.tileEdit = 0;
+      shell({ title: 'دليل الاستخدام', sub: schoolName() });
+      try { ADM.guide($('#main')); } catch(e){ setMain('<div class="card">' + icon('alert') + ' ' + esc(errMsg(e)) + '</div>'); }
+      return;
+    }
+    return _va.apply(this, arguments);
+  };
+})();
 boot(); </script> </body> </html> 
