@@ -1419,7 +1419,7 @@ A.bhKind = k => {
     var r = _login.apply(this, arguments);
     var lu = document.getElementById('lu');
     if (lu) {
-      var l = lu.closest('label'); if (l && l.querySelector('span')) l.querySelector('span').textContent = 'رقم الموبايل (أو اسم المستخدم للحسابات القديمة)';
+      var l = lu.closest('label'); if (l && l.querySelector('span')) l.querySelector('span').textContent = 'رقم الهاتف أو اسم المستخدم';
       lu.setAttribute('placeholder', '07xxxxxxxxx');
     }
     var b = document.getElementById('loginBtn');
