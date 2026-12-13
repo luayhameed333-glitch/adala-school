@@ -1482,7 +1482,7 @@ A.bhKind = k => {
 
   /* الأيقونة الجديدة بمكان «المدرسون والمشرفون»، و«التبليغات للكادر» تنتقل داخلها */
   ADMIN_TILES.push(['faculty', 'briefcase', 'الهيئة التدريسية', 'staff'], ['members', 'user', 'أعضاء الهيئة التدريسية', 'staff']);
-  ADMIN_TILES.forEach(function(t){ if (t[0] === 'parents') t[2] = 'سجل الدخول للمنصة'; });
+  ADMIN_TILES.forEach(function(t){ if (t[0] === 'parents') t[2] = 'سجل الدخول للمنصة'; if (t[0] === 'students') t[2] = 'شؤون الطلبة'; });
   TILE_C.faculty = 'green'; TILE_C.members = 'blue'; TILE_C.staff = TILE_C.staff || 'purple';
   var iS = ADMIN_FIXED_ORDER.indexOf('staff'); if (iS >= 0) ADMIN_FIXED_ORDER.splice(iS, 1);
   ADMIN_FIXED_ORDER.splice(Math.max(ADMIN_FIXED_ORDER.indexOf('students'), ADMIN_FIXED_ORDER.indexOf('classes')) + 1, 0, 'faculty');
