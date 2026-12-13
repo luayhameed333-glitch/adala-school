@@ -1591,82 +1591,55 @@ A.bhKind = k => {
       + (asg.length ? '<div class="sec-t" style="margin-top:12px">المواد المكلف بها</div>' + asg.map(function(a){
         return '<div class="tkfac-sub"><span>' + esc(a.subj) + ' · ' + esc(clsName(a.cls)) + ' / ' + esc(a.sec) + '</span><b>' + (perOf(a) ? hisa(perOf(a)) + (ttPer(a) ? ' <small class="muted">(من الجدول)</small>' : '') : '<span class="muted">—</span>') + '</b></div>';
       }).join('') : '')
-      + '<div class="btns" style="margin-top:14px"><button class="btn pri" onclick="A.closeModal();A.editStaff(\'' + id + '\')">' + icon('edit', 'sm') + 'تعديل</button>'
+      + '<button class="btn pri block" style="margin-top:14px" onclick="A.closeModal();A.facInfo(\'' + id + '\')">' + icon('edit', 'sm') + 'الصفة والتخصص والحصص</button>'
+      + '<div class="btns" style="margin-top:8px"><button class="btn" onclick="A.closeModal();A.editStaff(\'' + id + '\')">' + icon('user', 'sm') + 'تعديل الحساب</button>'
       + '<button class="btn ok" onclick="A.closeModal();A.staffCard(\'' + id + '\')">' + icon('whatsapp', 'sm') + 'بطاقة الدخول</button></div>'
       + (u.role !== 'admin' && S.me && S.me.role === 'admin' && typeof A.tkReset === 'function' ? '<button class="btn block" style="margin-top:8px" onclick="A.closeModal();A.tkReset(\'' + id + '\')">' + icon('key', 'sm') + 'رمز جديد (إذا نسي الرمز)</button>' : '');
     openModal(u.name, html);
   };
 
-  /* شاشة الحساب: الصفة والتخصص، وعدد الحصص لكل تكليف */
-  var _edit = A.editStaff;
-  A.editStaff = function(id){
-    var r = _edit.apply(this, arguments);
-    var nI = document.getElementById('sfN');
-    if (!nI || !S.ed || (S.ed.id || '') !== (id || '')) return r;
-    var x = id && (S.staffList || []).find(function(s){ return s.uid === id; });
-    S.ed.title = x && TITLES.indexOf(x.title) >= 0 ? x.title : '';
-    var cur = x ? titleOf(x) : 'مدرس';
-    var l = nI.closest('label');
-    if (l && !document.getElementById('sfT')) l.insertAdjacentHTML('afterend',
-      '<div class="sec-t" style="margin-top:4px">الصفة</div><div class="chips" id="sfT" style="margin-bottom:6px">' + TITLES.map(function(k){ return '<button type="button" class="chip' + (k === cur ? ' on' : '') + '" onclick="A.sfTitle(\'' + k + '\')">' + k + '</button>'; }).join('') + '</div>'
-      + '<p class="hint" style="margin:0 0 8px">الصفة تظهر بقائمة أعضاء الهيئة فقط، والصلاحيات تتحدد من نوع الحساب.</p>'
-      + '<label class="f"><span>التخصص</span><input class="in" id="sfSp" value="' + esc(x && x.spec || '') + '" placeholder="مثال: رياضيات، لغة عربية، تاريخ"></label>');
-    var ab = document.querySelector('#mdb button[onclick="A.asgAdd()"]');
-    if (ab && !document.getElementById('asP')) ab.insertAdjacentHTML('beforebegin', '<label class="f"><span>عدد الحصص بالأسبوع (لكل شعبة)</span><input class="in" id="asP" type="number" inputmode="numeric" min="0" max="60" placeholder="مثال: 4"></label><p class="hint" style="margin:-4px 0 10px">إذا المدرسة رافعة جدول الدروس الأسبوعي، عدد الحصص ينحسب منه وحده. اكتبه بيدك بس إذا ما موجود جدول.</p>');
-    loadTT().then(function(){ if (document.getElementById('sfAsg')) renderAsg(); });
-    return r;
+  /* معلومات العضو (اختيارية ومنفصلة عن إضافة المدرس): الصفة، التخصص، وعدد الحصص لكل مادة */
+  A.facInfo = function(id){
+    var u = (S.staffList || []).find(function(s){ return s.uid === id; }); if (!u) return;
+    S.fi = { id: id, title: TITLES.indexOf(u.title) >= 0 ? u.title : '' };
+    var cur = titleOf(u), asg = u.assign || [];
+    var html = '<div class="sec-t" style="margin-top:0">الصفة</div><div class="chips" id="fiT" style="margin-bottom:12px">' + TITLES.map(function(k){ return '<button type="button" class="chip' + (k === cur ? ' on' : '') + '" onclick="A.fiTitle(\'' + k + '\')">' + k + '</button>'; }).join('') + '</div>'
+      + '<label class="f"><span>التخصص</span><input class="in" id="fiSp" value="' + esc(u.spec || '') + '" placeholder="مثال: رياضيات، لغة عربية، تاريخ"></label>'
+      + '<div class="sec-t" style="margin-top:6px">عدد الحصص بالأسبوع</div>'
+      + (asg.length ? asg.map(function(a, i){
+        return '<div class="tkasg"><span class="t">' + esc(clsName(a.cls)) + ' / ' + esc(a.sec) + ' · <b>' + esc(a.subj) + '</b></span>'
+          + (ttPer(a) ? '<span class="p" style="font-weight:800">' + ttPer(a) + ' <small>من الجدول</small></span>'
+            : '<label class="p"><input class="in fiPer" data-i="' + i + '" type="number" inputmode="numeric" min="0" max="60" value="' + (Number(a.per) > 0 ? Number(a.per) : '') + '" placeholder="—" aria-label="عدد الحصص"><small>حصة</small></label>') + '</div>';
+      }).join('') + '<p class="hint" style="margin:6px 0 0">إذا المدرسة رافعة جدول الدروس الأسبوعي، الحصص تنحسب منه وحدها. اكتبها بيدك بس للمواد اللي ما بيها جدول.</p>'
+        : '<p class="hint" style="margin-top:0">ما عنده مواد مكلف بيها. التكليف بالمواد يصير من «تعديل الحساب».</p>')
+      + '<div class="btns" style="margin-top:14px"><button class="btn" onclick="A.closeModal();A.facCard(\'' + id + '\')">رجوع</button><button class="btn pri" id="fiB" onclick="A.facInfoSave()">' + icon('check', 'sm') + 'حفظ</button></div>';
+    openModal(u.name, html);
   };
-  A.sfTitle = function(k){
-    if (!S.ed) return; S.ed.title = k;
-    $$('#sfT .chip').forEach(function(b){ b.classList.toggle('on', b.textContent === k); });
+  A.fiTitle = function(k){
+    if (!S.fi) return; S.fi.title = k;
+    $$('#fiT .chip').forEach(function(b){ b.classList.toggle('on', b.textContent === k); });
   };
-  renderAsg = function(){
-    var c = document.getElementById('sfAsg'); if (!c || !S.ed) return;
-    var a = S.ed.assign || [];
-    if (!a.length) { c.innerHTML = '<p class="hint" style="margin-top:0">لا توجد تكليفات بعد.</p>'; return; }
-    c.innerHTML = a.map(function(e, f){
-      return '<div class="tkasg"><span class="t">' + esc(clsName(e.cls)) + ' / ' + esc(e.sec) + ' · <b>' + esc(e.subj) + '</b></span>'
-        + (ttPer(e) ? '<span class="p" style="font-weight:800">' + ttPer(e) + ' <small>حصة من الجدول</small></span>' : '<label class="p"><input class="in" type="number" inputmode="numeric" min="0" max="60" value="' + (Number(e.per) > 0 ? Number(e.per) : '') + '" placeholder="—" oninput="A.asgPer(' + f + ',this.value)" aria-label="عدد الحصص"><small>حصة</small></label>')
-        + '<button type="button" class="x" onclick="A.asgDel(' + f + ')" aria-label="حذف">✕</button></div>';
-    }).join('') + '<div class="small muted" id="asgTot" style="margin:2px 2px 10px"></div>';
-    asgTot();
-  };
-  function asgTot(){
-    var t = document.getElementById('asgTot'); if (!t || !S.ed) return;
-    var a = S.ed.assign || [], p = totPer(a), m = missPer(a);
-    t.textContent = 'مجموع الحصص بالأسبوع: ' + p + (m ? ' (' + m + ' تكليف بدون عدد حصص)' : '');
-  }
-  A.asgPer = function(i, v){
-    var a = S.ed && S.ed.assign && S.ed.assign[i]; if (!a) return;
-    var n = perN(v); if (n) a.per = n; else delete a.per;
-    asgTot();
-  };
-  A.asgAdd = function(){
-    var e = val('asC'), f = val('asS'), g = val('asJ'), n = perN(val('asP'));
-    if (!g) return toast('اختر المادة', 'bad');
-    var h = S.classes.find(function(j){ return j.id === e; }); if (!h) return;
-    var secs = f === '*' ? (h.sections || []) : [f];
-    secs.forEach(function(s){
-      var ex = S.ed.assign.find(function(k){ return k.cls === e && k.sec === s && k.subj === g; });
-      if (ex) { if (n) ex.per = n; }
-      else { var o = { cls: e, sec: s, subj: g }; if (n) o.per = n; S.ed.assign.push(o); }
+  A.facInfoSave = function(){
+    return busy('#fiB', async function(){
+      var fi = S.fi; if (!fi) return;
+      var u = (S.staffList || []).find(function(s){ return s.uid === fi.id; }); if (!u) return;
+      var pers = {};
+      $$('#mdb .fiPer').forEach(function(inp){ var a = (u.assign || [])[+inp.getAttribute('data-i')]; if (a) pers[a.cls + '|' + a.sec + '|' + a.subj] = perN(inp.value); });
+      var spI = document.getElementById('fiSp');
+      var doc = await DB.get('staff', fi.id).catch(function(){ return null; }) || u;
+      var assign = (doc.assign || []).map(function(a){
+        var k = a.cls + '|' + a.sec + '|' + a.subj, o = Object.assign({}, a);
+        if (k in pers) { if (pers[k]) o.per = pers[k]; else delete o.per; }
+        return o;
+      });
+      var d = { spec: spI ? spI.value.trim().slice(0, 80) : (doc.spec || ''), assign: assign };
+      if (fi.title) d.title = fi.title;
+      await DB.update('staff', fi.id, d);
+      S.fi = null;
+      A.closeModal();
+      toast('تم الحفظ', 'ok');
+      refresh();
     });
-    var pI = document.getElementById('asP'); if (pI) pI.value = '';
-    renderAsg();
-  };
-
-  /* الحفظ: تنضاف الصفة والتخصص لنفس سجل المدرس (الحساب الجديد والتعديل وحساب الإدارة) */
-  var _save = A.saveStaff;
-  A.saveStaff = async function(){
-    var sp = document.getElementById('sfSp');
-    if (!sp || !S.ed) return _save.apply(this, arguments);
-    var ex = { spec: sp.value.trim().slice(0, 80) };
-    if (S.ed.title) ex.title = S.ed.title;
-    var d = DB, os = d.set, ou = d.update;
-    d.set = function(c, id, data){ var a = [].slice.call(arguments); if (c === 'staff' && data && typeof data === 'object') a[2] = Object.assign({}, data, ex); return os.apply(d, a); };
-    d.update = function(c, id, data){ var a = [].slice.call(arguments); if (c === 'staff' && data && typeof data === 'object') a[2] = Object.assign({}, data, ex); return ou.apply(d, a); };
-    try { return await _save.apply(this, arguments); }
-    finally { d.set = os; d.update = ou; }
   };
 })();
 boot(); </script> </body> </html> 
