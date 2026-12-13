@@ -1864,4 +1864,194 @@ A.bhKind = k => {
     return _va.apply(this, arguments);
   };
 })();
+// ---------- بطاقات الكودات: طباعة، أو مشاركة PDF (واتساب وغيره)، أو حفظ PDF بالهاتف ----------
+(() => {
+  const printOld = printCards;
+  const A4W = 595.28, A4H = 841.89;          // حجم A4 بالنقاط
+  const PW = 1406, PH = 1988;                // A4 بدقة 170 نقطة/إنج
+  const MM = PW / 210;
+  const CW = 1200, CH = 1300;                // حجم البطاقة من cardCanvas
+  const fileName = (list, one) => {
+    let n;
+    if (one) n = 'كود الطالب ' + (list[0].name || '');
+    else {
+      const c = list[0].cls, s = list[0].sec;
+      const sameC = list.every(x => x.cls === c), sameS = sameC && list.every(x => x.sec === s);
+      n = 'كودات ' + (sameS ? clsName(c) + ' ' + s : sameC ? clsName(c) : schoolName());
+    }
+    return n.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) + '.pdf';
+  };
+  // ملف PDF بسيط: كل صفحة صورة JPEG بحجم A4 (بدون مكتبات خارجية)
+  const makePdf = pages => {
+    const enc = new TextEncoder(), parts = [], offs = [];
+    let len = 0;
+    const put = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+    const obj = (id, body) => { offs[id] = len; put(id + ' 0 obj\n' + body + '\nendobj\n'); };
+    put('%PDF-1.4\n%âãÏÓ\n');
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    obj(2, '<< /Type /Pages /Kids [' + pages.map((_, i) => (3 + 3 * i) + ' 0 R').join(' ') + '] /Count ' + pages.length + ' >>');
+    pages.forEach((p, i) => {
+      const pg = 3 + 3 * i, ct = pg + 1, im = pg + 2;
+      obj(pg, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + A4W + ' ' + A4H + '] /Resources << /XObject << /Im0 ' + im + ' 0 R >> >> /Contents ' + ct + ' 0 R >>');
+      const cs = 'q ' + A4W + ' 0 0 ' + A4H + ' 0 0 cm /Im0 Do Q';
+      obj(ct, '<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream');
+      offs[im] = len;
+      put(im + ' 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + PW + ' /Height ' + PH + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + p.length + ' >>\nstream\n');
+      put(p);
+      put('\nendstream\nendobj\n');
+    });
+    const n = 3 + 3 * pages.length, xref = len;
+    let x = 'xref\n0 ' + n + '\n0000000000 65535 f \n';
+    for (let i = 1; i < n; i++) x += String(offs[i]).padStart(10, '0') + ' 00000 n \n';
+    put(x + 'trailer\n<< /Size ' + n + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF');
+    return new Blob(parts, { type: 'application/pdf' });
+  };
+  const jpeg = cv => new Promise((ok, no) => cv.toBlob(b => b ? b.arrayBuffer().then(a => ok(new Uint8Array(a)), no) : no(new Error('jpeg')), 'image/jpeg', 0.82));
+  const prog = (i, n) => {
+    const el = $('#kdPr');
+    if (el) el.innerHTML = '<div class="muted small" style="margin:10px 0 6px">جاري تجهيز ملف PDF… البطاقة ' + i + ' من ' + n + '</div><div style="height:8px;border-radius:6px;background:var(--line);overflow:hidden"><div style="height:100%;width:' + Math.round(i * 100 / n) + '%;background:#0B4F33"></div></div>';
+  };
+  async function buildPdf(list, one) {
+    const pages = [];
+    const pc = document.createElement('canvas');
+    pc.width = PW; pc.height = PH;
+    const g = pc.getContext('2d');
+    const per = one ? 1 : 6;
+    for (let s = 0; s < list.length; s += per) {
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, PW, PH);
+      const chunk = list.slice(s, s + per);
+      if (one) {
+        const w = 120 * MM, h = w * CH / CW;
+        const cv = await cardCanvas(chunk[0]);
+        g.drawImage(cv, (PW - w) / 2, 15 * MM, w, h);
+        prog(1, 1);
+      } else {
+        const gap = 5 * MM, h = (PH - 16 * MM - 2 * gap) / 3, w = h * CW / CH;
+        const x0 = (PW - 2 * w - gap) / 2, y0 = 8 * MM;
+        g.save();
+        g.strokeStyle = '#b5b5b5'; g.lineWidth = 2; g.setLineDash([14, 10]);
+        g.beginPath();
+        g.moveTo(PW / 2, y0 - 4 * MM); g.lineTo(PW / 2, PH - 4 * MM);
+        for (let r = 1; r < 3; r++) { const y = y0 + r * h + (r - 0.5) * gap; g.moveTo(4 * MM, y); g.lineTo(PW - 4 * MM, y); }
+        g.stroke();
+        g.restore();
+        for (let k = 0; k < chunk.length; k++) {
+          const cv = await cardCanvas(chunk[k]);
+          const col = k % 2, row = Math.floor(k / 2);
+          // من اليمين لليسار مثل الطباعة
+          g.drawImage(cv, x0 + (1 - col) * (w + gap), y0 + row * (h + gap), w, h);
+          prog(s + k + 1, list.length);
+          await sleep(0);
+        }
+      }
+      pages.push(await jpeg(pc));
+    }
+    return makePdf(pages);
+  }
+  const download = (blob, name) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  };
+  // مولّد رمز QR: المصدر الأصلي، وإذا ما اشتغل نجرب مصدر ثاني
+  const loadQR = async () => {
+    if (window.qrcode) return;
+    try { await loadScript(QR_LIB); } catch (x) {}
+    if (!window.qrcode) await loadScript('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js');
+  };
+  const sizeTxt = b => b.size > 1048576 ? (b.size / 1048576).toFixed(1) + ' ميگا' : Math.max(1, Math.round(b.size / 1024)) + ' كيلو';
+  printCards = async function (c, e = false) {
+    if (!c || !c.length) return toast('لا يوجد طلاب للطباعة', 'bad');
+    $$('.toast').forEach(t => t.remove());
+    const list = c.slice(), one = !!e || list.length === 1;
+    const name = fileName(list, one);
+    let blob = null, busyNow = false;
+    if (MODAL.open) { A.closeModal(); await sleep(60); }
+    openModal(one ? 'بطاقة كود الطالب' : 'بطاقات الكودات (' + list.length + ')',
+      '<p class="muted small" style="margin-top:0">' + (one ? esc(list[0].name || '') : list.length + ' بطاقة، 6 بكل صفحة مع خطوط للقص') + '. إذا الطباعة ما تشتغل عندك، شارك الملف PDF أو احفظه بالهاتف.</p>' +
+      '<button class="btn ok block" style="margin-bottom:8px" id="kdS">' + icon('whatsapp', 'sm') + 'مشاركة PDF (واتساب أو أي تطبيق)</button>' +
+      '<button class="btn pri block" style="margin-bottom:8px" id="kdD">' + icon('download', 'sm') + 'حفظ PDF بالهاتف</button>' +
+      '<button class="btn block" id="kdP">' + icon('print', 'sm') + 'طباعة</button>' +
+      '<div id="kdPr"></div>');
+    const file = () => new File([blob], name, { type: 'application/pdf' });
+    const ready = () => {
+      const el = $('#kdPr');
+      if (el) el.innerHTML = '<div class="alert ok" style="margin-top:12px">' + icon('check', 'sm') + 'الملف جاهز: ' + esc(name) + ' (' + sizeTxt(blob) + ')</div>';
+    };
+    const shareNow = async () => {
+      const f = file();
+      if (navigator.canShare && navigator.canShare({ files: [f] })) {
+        try {
+          await navigator.share({ files: [f], title: name });
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          if (err && err.name === 'NotAllowedError') {
+            ready();
+            return toast('الملف جاهز، اضغط «مشاركة PDF» مرة ثانية', 'ok');
+          }
+        }
+      }
+      download(blob, name);
+      toast('جهازك ما يدعم المشاركة المباشرة، فانحفظ الملف بالهاتف (التنزيلات) وتگدر ترسله من هناك', 'ok');
+    };
+    const run = async kind => {
+      if (busyNow) return;
+      if (!blob) {
+        busyNow = true;
+        const btns = ['#kdS', '#kdD', '#kdP'].map(s => $(s)).filter(Boolean);
+        btns.forEach(b => b.disabled = true);
+        try {
+          await loadQR();
+          prog(0, list.length);
+          blob = await buildPdf(list, one);
+          ready();
+        } catch (err) {
+          const el = $('#kdPr');
+          if (el) el.innerHTML = '';
+          toast('تعذّر تجهيز ملف PDF، تأكد من الإنترنت وحاول مرة ثانية', 'bad');
+          return;
+        } finally {
+          busyNow = false;
+          btns.forEach(b => b.disabled = false);
+        }
+      }
+      if (kind === 'share') await shareNow();
+      else {
+        download(blob, name);
+        toast('انحفظ ملف PDF بالهاتف (التنزيلات)', 'ok');
+      }
+    };
+    $('#kdS').onclick = () => run('share');
+    $('#kdD').onclick = () => run('save');
+    $('#kdP').onclick = async () => { A.closeModal(); try { await loadQR(); } catch (x) {} await sleep(80); printOld(list, e); };
+  };
+  // نص نافذة «طباعة الكودات»
+  const pm = A.printMenu;
+  A.printMenu = function () {
+    const r = pm.apply(this, arguments);
+    const h = $('#modal .md-h b');
+    if (h) h.textContent = 'طباعة أو مشاركة الكودات';
+    const p = $('#mdb p.muted');
+    if (p) p.textContent = 'اختر الطلاب، وبعدها تگدر: تطبع، أو تشارك ملف PDF على واتساب أو أي تطبيق، أو تحفظ PDF بالهاتف.';
+    return r;
+  };
+  // أسماء الأزرار بشاشة الطلاب
+  const st = ADM.students;
+  ADM.students = async function (c) {
+    const r = await st.apply(this, arguments);
+    try {
+      const b1 = c.querySelector('button[onclick="A.printMenu()"]');
+      if (b1) b1.innerHTML = icon('print', 'sm') + 'طباعة أو مشاركة الكودات PDF';
+      const b2 = c.querySelector('.sticky-act button[onclick^="A.selPrint("]');
+      if (b2) b2.innerHTML = icon('print', 'sm') + 'طباعة أو PDF';
+    } catch (x) {}
+    return r;
+  };
+})();
 boot(); </script> </body> </html> 
