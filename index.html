@@ -1281,7 +1281,7 @@ A.bhKind = k => {
       if (t.indexOf('إذا نسي') === 0) {
         ps[i].outerHTML = x.role === 'admin' ? '' : (S.me && S.me.role === 'admin'
           ? '<button class="btn block" style="margin-top:10px" onclick="A.tkReset(\'' + id + '\')">' + icon('key', 'sm') + 'رمز جديد (إذا نسي المدرس الرمز)</button>'
-          : '<p class="hint">إذا نسي المدرس الرمز، يعطيه مدير المدرسة رمزاً جديداً من هنا.</p>');
+          : '<p class="hint">زر «رمز جديد» (إذا نسي المدرس الرمز) وزر حذف المدرس يظهرون بس لما تدخل بحساب إدارة المدرسة، مو بحساب مشرف أو مدرس.</p>');
       }
     }
   };
@@ -1594,7 +1594,7 @@ A.bhKind = k => {
       + '<button class="btn pri block" style="margin-top:14px" onclick="A.closeModal();A.facInfo(\'' + id + '\')">' + icon('edit', 'sm') + 'الصفة والتخصص والحصص</button>'
       + '<div class="btns" style="margin-top:8px"><button class="btn" onclick="A.closeModal();A.editStaff(\'' + id + '\')">' + icon('user', 'sm') + 'تعديل الحساب</button>'
       + '<button class="btn ok" onclick="A.closeModal();A.staffCard(\'' + id + '\')">' + icon('whatsapp', 'sm') + 'بطاقة الدخول</button></div>'
-      + (u.role !== 'admin' && S.me && S.me.role === 'admin' && typeof A.tkReset === 'function' ? '<button class="btn block" style="margin-top:8px" onclick="A.closeModal();A.tkReset(\'' + id + '\')">' + icon('key', 'sm') + 'رمز جديد (إذا نسي الرمز)</button>' : '');
+      + (u.role !== 'admin' && S.me && S.me.role === 'admin' && typeof A.tkReset === 'function' ? '<button class="btn block" style="margin-top:8px" onclick="A.closeModal();A.tkReset(\'' + id + '\')">' + icon('key', 'sm') + 'رمز جديد (إذا نسي الرمز)</button>' : '') + (u.role !== 'admin' && !(S.me && S.me.role === 'admin') ? '<p class="hint" style="margin-top:10px">زر «رمز جديد» وزر الحذف يظهرون بس بحساب إدارة المدرسة.</p>' : '');
     openModal(u.name, html);
   };
 
@@ -2053,5 +2053,36 @@ A.bhKind = k => {
     } catch (x) {}
     return r;
   };
+})();
+/* ---------- تحديث تلقائي: إذا انرفعت نسخة جديدة من المنصة والصفحة مفتوحة من قبل، يطلع شريط «تحديث» (يقرأ رأس الصفحة بس، بدون أي قراءة من قاعدة البيانات) ---------- */
+(function(){
+  if (!window.fetch || !/^https?:/.test(location.protocol)) return;
+  var url = location.pathname || './', base = null, last = 0, shown = false;
+  function sig(){
+    return fetch(url, { method: 'HEAD', cache: 'no-store' }).then(function(r){
+      if (!r.ok) return null;
+      return (r.headers.get('etag') || '') + '|' + (r.headers.get('last-modified') || '');
+    }).catch(function(){ return null; });
+  }
+  function bar(){
+    if (shown || document.getElementById('tkUpd')) return; shown = true;
+    var d = document.createElement('button');
+    d.id = 'tkUpd'; d.type = 'button';
+    d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:14px;z-index:99999;padding:13px 16px;border:0;border-radius:14px;background:#0b6e4f;color:#fff;font:700 15px Tajawal,system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer';
+    d.textContent = 'نزلت نسخة جديدة من المنصة، اضغط هنا للتحديث';
+    d.onclick = function(){ location.reload(); };
+    document.body.appendChild(d);
+  }
+  function check(){
+    var t = Date.now(); if (t - last < 10 * 60 * 1000) return; last = t;
+    sig().then(function(v){
+      if (!v || v === '|') return;
+      if (base === null) { base = v; return; }
+      if (v !== base) bar();
+    });
+  }
+  setTimeout(check, 4000);
+  document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') check(); });
+  setInterval(function(){ if (document.visibilityState === 'visible') check(); }, 30 * 60 * 1000);
 })();
 boot(); </script> </body> </html> 
