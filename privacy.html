@@ -1,1 +1,145 @@
-<!DOCTYPE html> <html lang="ar" dir="rtl"> <head> <meta charset="utf-8"> <meta name="viewport" content="width=device-width,initial-scale=1"> <title>سياسة الخصوصية — منصة تكامل التربوية | Privacy Policy — Takamul</title> <meta name="theme-color" content="#242b57"> <link rel="icon" href="icon-192.png"> <style>body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#fbf7ec;color:#1d2140;line-height:1.9}header{background:#242b57;color:#fff;text-align:center;padding:20px 14px}header h1{margin:0;font-size:21px}main{max-width:760px;margin:0 auto;padding:10px 16px 40px}section{background:#fff;border:1px solid #e3e5ef;border-radius:14px;padding:14px 16px;margin-top:14px}h2{font-size:17px;margin:4px 0 6px;color:#2f3a8f}.en{direction:ltr;text-align:left}a{color:#2f3a8f}small{color:#6b7090}</style> </head> <body> <header><h1>سياسة الخصوصية — منصة تكامل التربوية<br><span style="font-size:15px">Privacy Policy — Takamul Educational Platform</span></h1></header> <main> <p><small>آخر تحديث: 12 كانون الأول 2026 · Last updated: December 12, 2026</small></p> <section> <h2>عن المنصة</h2> <p>منصة تكامل التربوية تطبيق مجاني يربط المدارس بأولياء أمور الطلبة: الدرجات والغياب والاستدعاءات والتبليغات تصل لولي الأمر بشكل خاص. صمّمها وطوّرها الأستاذ لؤي حميد حمود الياسري، واعتمدتها المديرية العامة لتربية المثنى.</p> <h2>بيانات المدرسة والطلبة</h2> <p>كل مدرسة لها قاعدة بيانات مستقلة (Google Firebase) داخل حساب Google الخاص بالمدرسة نفسها. بيانات الطلبة والدرجات والغياب محفوظة في قاعدة المدرسة فقط، ولا تُنقل لأي جهة أخرى، ولا تُباع، ولا تُستعمل للإعلانات. ولي الأمر يرى بيانات ابنه فقط عن طريق الرمز الخاص بالطالب.</p> <p>يحفظ الدليل المركزي للمنصة اسم المدرسة ورمزها وإعدادات الاتصال العامة بقاعدتها، وفهرساً يربط رمز كل طالب بمدرسته فقط (بدون اسمه أو درجاته)، حتى يفتح التطبيق المدرسة الصحيحة.</p> <p>لحماية قواعد المدارس من النسخ المقلّدة، يستعمل التطبيق خدمة Firebase App Check مع Google reCAPTCHA للتأكد إن الطلب جاي من موقع المنصة الرسمي. تنطبق على reCAPTCHA <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">سياسة الخصوصية</a> و<a href="https://policies.google.com/terms" target="_blank" rel="noopener">شروط الخدمة</a> من Google.</p> <h2>استعمال حساب Google عند إنشاء مدرسة جديدة</h2> <p>عند الضغط على «إنشاء مدرستي بحساب Google» يطلب التطبيق من مدير المدرسة إذناً لإدارة مشاريع Google Cloud في حسابه (صلاحية cloud-platform). يُستعمل هذا الإذن داخل متصفح المدير فقط، ولمرة واحدة، لتنفيذ ما يلي داخل حساب المدير نفسه: إنشاء مشروع Firebase جديد باسم المدرسة، وإنشاء قاعدة بيانات Firestore، ونشر قواعد الحماية، وتفعيل تسجيل الدخول بالإيميل وكلمة المرور، وجلب إعدادات الاتصال بالقاعدة، وتجهيز مركز إشعارات المدرسة (موضّح أدناه).</p> <p>لا يقرأ التطبيق بريد المدير ولا ملفاته ولا أي مشروع آخر في حسابه. ولا يُحفظ إذن الدخول (access token) ولا يُرسل لأي خادم غير خدمات Google الرسمية، ويسقط تلقائياً خلال ساعة. لا يُطلب اسم المستخدم أو بريده أو صورته.</p> <p>يمكن إلغاء الإذن في أي وقت من <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">صفحة الأذونات في حساب Google</a>، ويمكن حذف مشروع المدرسة من حساب Google الخاص بها متى شاءت المدرسة.</p> <p>استعمال المنصة للمعلومات التي تتلقاها من واجهات Google البرمجية يلتزم بـ<a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">سياسة بيانات المستخدم لخدمات Google API</a>، بما فيها متطلبات الاستعمال المحدود (Limited Use).</p> <h2>مركز إشعارات خاص بالمدرسة</h2> <p>بنفس الإذن السابق (cloud-platform) وبنفس الضغطة، يجهّز التطبيق داخل مشروع المدرسة نفسه مركز إشعارات خاصاً بها: يفعّل خدمة Firebase Cloud Messaging، وينشئ حساب خدمة صلاحيته إرسال الإشعارات فقط، ويربطه بحسابات كادر المدرسة عن طريق Workload Identity Federation، ويحفظ هذه الإعدادات في قاعدة المدرسة. لا يُنشأ أي مفتاح سري، ولا يُطلب أي إذن إضافي من المدير.</p> <p>بعدها، عندما يرسل أحد الكادر تبليغاً، يرسله موبايله مباشرة من مشروع المدرسة إلى هواتف أولياء الأمور والكادر المسجّلة، فتأخذ كل مدرسة حصتها الخاصة من الإشعارات. يقرأ موبايل الكادر من قاعدة المدرسة فقط ما يحتاجه الإرسال: رموز الإشعار، وصف الطالب وشعبته. لا تمر هذه الإشعارات بخادم المطوّر ولا تصله منها أي بيانات. إذا تعطل مركز المدرسة لأي سبب، تُرسل الإشعارات عن طريق المركز العام للمنصة كما في السابق.</p> <h2>التواصل</h2> <p>للاستفسار أو طلب حذف بيانات: التواصل مع مطوّر المنصة الأستاذ لؤي حميد حمود الياسري على الرقم 07811112210 أو 07766111122، أو من قسم «التواصل مع المطور» داخل التطبيق.</p> </section> <section class="en"> <h2>About</h2> <p>Takamul Educational Platform is a free app that connects schools with students' parents: grades, absences, summons and announcements reach each parent privately. It was designed and developed by Luay Hameed Hammood Al-Yasiri and approved by the Al-Muthanna Directorate of Education (Iraq).</p> <h2>School and student data</h2> <p>Each school has its own separate Google Firebase database inside the school's own Google account. Student, grade and attendance data is stored only in that school's database. It is never transferred to third parties, never sold and never used for advertising. A parent can only see their own child's data, using the student's private code.</p> <p>The platform's central directory stores each school's name, code and public Firebase connection settings, plus an index that maps each student code to its school (no names or grades), so the app can open the right school.</p> <p>To protect school databases from copied versions of the app, the app uses Firebase App Check with Google reCAPTCHA to confirm that requests come from the official site. This site is protected by reCAPTCHA and the Google <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy Policy</a> and <a href="https://policies.google.com/terms" target="_blank" rel="noopener">Terms of Service</a> apply.</p> <h2>Use of Google user data when creating a school</h2> <p>When a school principal taps "Create my school with Google", the app requests permission to manage Google Cloud projects in the principal's account (the <code>https://www.googleapis.com/auth/cloud-platform</code> scope). The permission is used only inside the principal's browser, once, to do the following in the principal's own account: create a new Firebase project for the school, create a Cloud Firestore database, publish the database security rules, enable email/password sign-in, read the web app connection settings, and set up the school's notification sender (described below).</p> <p>The app does not read the principal's email, files, or any other project in the account. The access token is never stored and never sent to any server other than Google's official APIs; it expires automatically within one hour. The app does not request the user's name, email address or profile picture.</p> <p>Users can revoke access at any time at <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">myaccount.google.com/permissions</a>, and a school can delete its project from its own Google account at any time.</p> <p>Takamul's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements.</p> <h2>School notification sender</h2> <p>With the same permission (cloud-platform) and in the same tap, the app sets up a notification sender inside the school's own project: it enables Firebase Cloud Messaging, creates a service account whose only role is sending notifications, links it to the school's staff sign-ins through Workload Identity Federation, and saves these settings in the school's database. No secret key is created and no extra permission is requested from the principal.</p> <p>Afterwards, when a staff member sends an announcement, their phone sends it directly from the school's project to registered parent and staff devices, so each school uses its own notification quota. The staff phone reads from the school's database only what sending needs: notification tokens and each student's class and section. These notifications do not pass through the developer's servers and no data from them reaches the developer. If the school's sender fails for any reason, notifications go through the platform's central sender as before.</p> <h2>Contact</h2> <p>For questions or data deletion requests, contact the developer, Luay Hameed Hammood Al-Yasiri, at +964 781 111 2210 or +964 776 611 1122, or through "Contact the developer" inside the app.</p> </section> <p style="text-align:center"><a href="setup.html">منصة تكامل التربوية · Takamul</a></p> </main> </body> </html> 
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>سياسة الخصوصية — منصة تكامل التربوية | Privacy Policy — Takamul</title>
+<meta name="theme-color" content="#242b57">
+<link rel="icon" href="icon-192.png">
+<style>body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#fbf7ec;color:#1d2140;line-height:1.9}header{background:#242b57;color:#fff;text-align:center;padding:20px 14px}header h1{margin:0;font-size:21px}main{max-width:760px;margin:0 auto;padding:10px 16px 40px}section{background:#fff;border:1px solid #e3e5ef;border-radius:14px;padding:14px 16px;margin-top:14px}h2{font-size:17px;margin:14px 0 6px;color:#2f3a8f}h2:first-child{margin-top:4px}.en{direction:ltr;text-align:left}a{color:#2f3a8f}small{color:#6b7090}ul{padding-inline-start:22px;margin:4px 0}li{margin:2px 0}code{font-size:13px;word-break:break-all}nav a{display:inline-block;margin:2px 6px}</style>
+</head>
+<body>
+<header><h1>سياسة الخصوصية — منصة تكامل التربوية<br><span style="font-size:15px">Privacy Policy — Takamul Educational Platform</span></h1></header>
+<main>
+<p><small>آخر تحديث: 14 كانون الأول 2026 · Last updated: December 14, 2026</small></p>
+<p class="en"><small>English version: <a href="#en">jump to English</a> · Sections: <a href="#en-access">Data accessed</a> · <a href="#en-use">Data use</a> · <a href="#en-sharing">Sharing</a> · <a href="#en-protection">Protection</a> · <a href="#en-retention">Retention &amp; deletion</a></small></p>
+
+<section>
+<h2>عن المنصة</h2>
+<p>منصة تكامل التربوية تطبيق مجاني يربط المدارس بأولياء أمور الطلبة: الدرجات والغياب والاستدعاءات والتبليغات تصل لولي الأمر بشكل خاص. صمّمها وطوّرها الأستاذ لؤي حميد حمود الياسري، واعتمدتها المديرية العامة لتربية المثنى. هذه السياسة تخص موقع المنصة tkamuledu.com وتطبيقها.</p>
+
+<h2>بيانات المدرسة والطلبة</h2>
+<p>كل مدرسة لها قاعدة بيانات مستقلة (Google Firebase) داخل حساب Google الخاص بالمدرسة نفسها. بيانات الطلبة والدرجات والغياب محفوظة في قاعدة المدرسة فقط، ولا تُنقل لأي جهة أخرى، ولا تُباع، ولا تُستعمل للإعلانات. ولي الأمر يرى بيانات ابنه فقط عن طريق الرمز الخاص بالطالب.</p>
+<p>يحفظ الدليل المركزي للمنصة اسم المدرسة ورمزها وإعدادات الاتصال العامة بقاعدتها، وفهرساً يربط رمز كل طالب بمدرسته فقط (بدون اسمه أو درجاته)، حتى يفتح التطبيق المدرسة الصحيحة.</p>
+<p>لحماية قواعد المدارس من النسخ المقلّدة، يستعمل التطبيق خدمة Firebase App Check مع Google reCAPTCHA للتأكد إن الطلب جاي من موقع المنصة الرسمي. تنطبق على reCAPTCHA <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">سياسة الخصوصية</a> و<a href="https://policies.google.com/terms" target="_blank" rel="noopener">شروط الخدمة</a> من Google.</p>
+
+<h2>بيانات Google التي يصل إليها التطبيق</h2>
+<p>يطلب التطبيق حساب Google في مكان واحد فقط: صفحة «إنشاء مدرستي بحساب Google» (setup.html). هناك يطلب من مدير المدرسة صلاحية واحدة هي <code>https://www.googleapis.com/auth/cloud-platform</code> (إدارة مشاريع Google Cloud). بهذه الصلاحية يصل التطبيق إلى ما يلي فقط:</p>
+<ul>
+<li>المشروع الجديد الذي ينشئه التطبيق للمدرسة في حساب المدير: رقمه ومعرّفه، وسياسة الصلاحيات (IAM) الخاصة به، ومنها عنوان بريد مالك المشروع (أي بريد حساب المدير نفسه).</li>
+<li>إعدادات Firebase لهذا المشروع: تطبيق الويب وإعدادات الاتصال العامة به (apiKey و authDomain و projectId و storageBucket و messagingSenderId و appId)، وقيود مفتاح الـ API الخاص به.</li>
+<li>الخدمات المفعّلة على هذا المشروع، وقاعدة بيانات Firestore وقواعد حمايتها، وإعدادات تسجيل الدخول (Identity Toolkit)، وحساب الخدمة ومجموعة Workload Identity الخاصة بإشعارات المدرسة.</li>
+<li>فقط عند رفض Firebase إضافة المشروع: عدد مشاريع Firebase في الحساب (العدد فقط، بدون أسمائها)، حتى تظهر للمدير رسالة توضح سبب الرفض.</li>
+</ul>
+<p>لا يصل التطبيق إلى بريد Gmail ولا ملفات Drive ولا جهات الاتصال ولا الصور، ولا يقرأ أو يغيّر أي مشروع آخر في الحساب، ولا يطلب اسم المستخدم أو صورته.</p>
+
+<h2>كيف نستعمل بيانات Google</h2>
+<p>تُستعمل الصلاحية مرة واحدة، داخل متصفح المدير، لتنفيذ هذه الخطوات بالترتيب داخل حسابه نفسه، وكل خطوة تظهر له على الشاشة:</p>
+<ul>
+<li>إنشاء مشروع Google Cloud جديد خاص بالمدرسة (Cloud Resource Manager).</li>
+<li>إضافة Firebase إلى المشروع (Firebase Management).</li>
+<li>تشغيل خدمات Firestore وقواعد الحماية وتسجيل الدخول (Service Usage).</li>
+<li>إنشاء قاعدة بيانات Cloud Firestore ونشر قواعد الحماية الخاصة بالمدرسة (Firestore و Firebase Rules).</li>
+<li>إنشاء تطبيق ويب Firebase وقراءة إعدادات الاتصال به.</li>
+<li>تفعيل تسجيل الدخول بالبريد وكلمة المرور لحسابات الإدارة والمدرسين (Identity Toolkit).</li>
+<li>تجهيز مركز إشعارات المدرسة: تفعيل Firebase Cloud Messaging، وإنشاء حساب خدمة صلاحيته إرسال الإشعارات فقط، وربطه بحسابات الكادر عن طريق Workload Identity Federation بدون أي مفتاح سري، والسماح لمفتاح الـ API باستعمال خدمتي تسجيل الإشعارات (IAM و API Keys).</li>
+<li>فحص أن القاعدة وتسجيل الدخول يعملان، ثم تسجيل المدرسة في الدليل المركزي للمنصة.</li>
+</ul>
+<p>بريد مالك المشروع يُقرأ فقط ليفتح للمدير رابط موافقة Firebase على حسابه الصحيح، وليُقترح نفس الحساب إذا احتاج المدير يسجّل الدخول مرة ثانية لإكمال الإنشاء. لا تُستعمل بيانات Google لأي غرض آخر: لا للإعلانات، ولا تُباع، ولا تُعطى لوسطاء البيانات، ولا تُستعمل لتقييم القروض أو الأهلية الائتمانية، ولا لبناء قواعد بيانات عن المستخدمين، ولا لتدريب نماذج ذكاء اصطناعي.</p>
+
+<h2>مع من نشارك بيانات Google</h2>
+<p>الشيء الوحيد الذي يخرج من متصفح المدير غير طلبات خدمات Google نفسها هو تسجيل المدرسة في الدليل المركزي للمنصة (قاعدة Firebase تابعة للمنصة): اسم المدرسة الذي كتبه المدير، وإعدادات الاتصال العامة بقاعدة المدرسة الجديدة، ووقت التسجيل. هذه الإعدادات عامة بطبيعتها ويحتاجها تطبيق أولياء الأمور ليفتح قاعدة المدرسة. لا يُرسل إذن الدخول (access token) ولا بريد المدير ولا أي بيانات أخرى إلى المطوّر أو أي جهة ثالثة.</p>
+<p>لا نبيع بيانات Google ولا نؤجّرها ولا ننقلها لأي طرف ثالث، إلا إذا ألزمنا القانون بذلك. استعمال المنصة للمعلومات التي تتلقاها من واجهات Google البرمجية يلتزم بـ<a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">سياسة بيانات المستخدم لخدمات Google API</a>، بما فيها متطلبات الاستعمال المحدود (Limited Use).</p>
+
+<h2>كيف نحمي البيانات</h2>
+<ul>
+<li>كل الاتصالات مشفّرة عبر HTTPS (TLS) مع خدمات Google الرسمية فقط، ولا يوجد خادم وسيط للمطوّر.</li>
+<li>إذن الدخول يبقى في ذاكرة الصفحة فقط: يُحذف من شريط العنوان فوراً بعد الرجوع من Google، ولا يُحفظ في التخزين ولا يُرسل لأي مكان غير خدمات Google، وينتهي تلقائياً خلال ساعة.</li>
+<li>طلب الدخول محمي برمز عشوائي (state) ضد طلبات التزوير.</li>
+<li>مركز الإشعارات يعمل بدون أي مفتاح سري، وحساب الخدمة له صلاحية إرسال الإشعارات فقط.</li>
+<li>قاعدة كل مدرسة محمية بقواعد حماية Firestore وبخدمة App Check، وبيانات Google Cloud و Firebase مشفّرة لدى Google أثناء التخزين.</li>
+</ul>
+
+<h2>مدة الاحتفاظ بالبيانات وحذفها</h2>
+<ul>
+<li>إذن الدخول: لا يُحفظ أبداً، وينتهي خلال ساعة.</li>
+<li>تقدّم الإنشاء (اسم المدرسة ومعرّف المشروع وبريد المالك): يُحفظ في متصفح المدير فقط (التخزين المحلي) حتى يكمل الإنشاء أو يرجع له بعد انقطاع، ولا يخرج من جهازه أبداً. يحذفه المدير متى شاء بمسح بيانات الموقع من المتصفح.</li>
+<li>تسجيل المدرسة في الدليل المركزي: يبقى ما دامت المدرسة تستعمل المنصة، ويُحذف خلال 30 يوماً من طلب المدرسة.</li>
+<li>المشروع وقاعدة البيانات داخل حساب المدرسة ملك للمدرسة، وتحذفهما متى شاءت من حسابها، فتحذفهما Google نهائياً بعد 30 يوماً.</li>
+<li>يمكن إلغاء صلاحية التطبيق في أي وقت من <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">صفحة الأذونات في حساب Google</a>.</li>
+</ul>
+
+<h2>مركز إشعارات خاص بالمدرسة</h2>
+<p>عندما يرسل أحد الكادر تبليغاً، يرسله موبايله مباشرة من مشروع المدرسة إلى هواتف أولياء الأمور والكادر المسجّلة، فتأخذ كل مدرسة حصتها الخاصة من الإشعارات. يقرأ موبايل الكادر من قاعدة المدرسة فقط ما يحتاجه الإرسال: رموز الإشعار، وصف الطالب وشعبته. لا تمر هذه الإشعارات بخادم المطوّر ولا تصله منها أي بيانات. إذا تعطل مركز المدرسة لأي سبب، تُرسل الإشعارات عن طريق المركز العام للمنصة.</p>
+
+<h2>التواصل وطلب الحذف</h2>
+<p>للاستفسار أو طلب حذف بيانات: التواصل مع مطوّر المنصة الأستاذ لؤي حميد حمود الياسري على الرقم 07811112210 أو 07766111122، أو من قسم «التواصل مع المطور» داخل التطبيق. نرد على طلبات الحذف خلال 30 يوماً.</p>
+<p>إذا تغيّرت طريقة استعمال بيانات Google، نحدّث هذه الصفحة وتاريخها، ونعرض التغيير في صفحة إنشاء المدرسة قبل طلب الصلاحية.</p>
+</section>
+
+<section class="en" id="en">
+<h2>About</h2>
+<p>Takamul Educational Platform is a free app that connects schools with students' parents: grades, absences, summons and announcements reach each parent privately. It was designed and developed by Luay Hameed Hammood Al-Yasiri and approved by the Al-Muthanna Directorate of Education (Iraq). This policy covers the website tkamuledu.com and the Takamul app.</p>
+
+<h2>School and student data</h2>
+<p>Each school has its own separate Google Firebase database inside the school's own Google account. Student, grade and attendance data is stored only in that school's database. It is never transferred to third parties, never sold and never used for advertising. A parent can only see their own child's data, using the student's private code.</p>
+<p>The platform's central directory stores each school's name, code and public Firebase connection settings, plus an index that maps each student code to its school (no names or grades), so the app can open the right school.</p>
+<p>To protect school databases from copied versions of the app, the app uses Firebase App Check with Google reCAPTCHA to confirm that requests come from the official site. This site is protected by reCAPTCHA and the Google <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy Policy</a> and <a href="https://policies.google.com/terms" target="_blank" rel="noopener">Terms of Service</a> apply.</p>
+
+<h2 id="en-access">What Google user data we access</h2>
+<p>The app asks for a Google account in one place only: the "Create my school with Google" page (setup.html). There, it asks the school principal for one OAuth scope, <code>https://www.googleapis.com/auth/cloud-platform</code>. With it, the app accesses only:</p>
+<ul>
+<li>The new Google Cloud project that the app creates for the school in the principal's account: its project ID and number, and its IAM policy, which includes the email address of the project owner (the principal's own account).</li>
+<li>That project's Firebase configuration: the Firebase web app and its public connection settings (apiKey, authDomain, projectId, storageBucket, messagingSenderId, appId), and the restrictions of its API key.</li>
+<li>The services enabled on that project, its Cloud Firestore database and security rules, its sign-in settings (Identity Toolkit), and the service account and Workload Identity pool used for the school's notifications.</li>
+<li>Only if Firebase refuses to add the new project: the number of Firebase projects in the account (the count only, not their names), so the principal sees a clear error message.</li>
+</ul>
+<p>The app does not access Gmail, Google Drive, contacts or photos, does not read or change any other project in the account, and does not request the user's name or profile picture.</p>
+
+<h2 id="en-use">How we use Google user data</h2>
+<p>The permission is used once, inside the principal's browser, to perform these steps in the principal's own account. Each step is shown on screen as it runs:</p>
+<ul>
+<li>Create a new Google Cloud project for the school (Cloud Resource Manager API).</li>
+<li>Add Firebase to the project (Firebase Management API).</li>
+<li>Enable the Firestore, Firebase Rules and sign-in services on the project (Service Usage API).</li>
+<li>Create a Cloud Firestore database and publish the school's security rules (Firestore API, Firebase Rules API).</li>
+<li>Create a Firebase web app and read its connection settings.</li>
+<li>Enable email/password sign-in for the school's admin and teacher accounts (Identity Toolkit API).</li>
+<li>Set up the school's notification sender: enable Firebase Cloud Messaging, create a service account whose only role is sending notifications, link it to the school's staff sign-ins through Workload Identity Federation with no secret key, and allow the project's API key to use the two notification registration services (IAM API, API Keys API).</li>
+<li>Check that the database and sign-in work, then register the school in the platform's central directory.</li>
+</ul>
+<p>The project owner's email address is read only to open the Firebase terms page on the principal's correct account, and to pre-select the same account if the principal has to sign in again to finish setup. Google user data is used only to provide this user-facing setup feature. It is never used for advertising, never sold, never given to data brokers or information resellers, never used to determine creditworthiness or for lending, never used to build databases about users, and never used to train AI or machine-learning models.</p>
+
+<h2 id="en-sharing">With whom we share, transfer or disclose Google user data</h2>
+<p>Apart from the calls to Google's own APIs, the only data that leaves the principal's browser is the school's registration in the platform's central directory (a Firebase database owned by the platform): the school name typed by the principal, the public connection settings of the new school database, and the registration time. These settings are public by design; the parents' app needs them to open the school's database. The access token, the principal's email address and any other Google user data are never sent to the developer or to any third party.</p>
+<p>We do not sell, rent or transfer Google user data to any third party, except where required by law. Takamul's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+
+<h2 id="en-protection">How we protect sensitive data</h2>
+<ul>
+<li>All traffic is encrypted with HTTPS (TLS) and goes directly to Google's official APIs; there is no developer server in between.</li>
+<li>The OAuth access token is kept only in the page's memory: it is removed from the address bar immediately after returning from Google, never written to storage, never sent anywhere except Google's APIs, and expires automatically within one hour.</li>
+<li>The sign-in request is protected against forgery with a random state value.</li>
+<li>The notification sender uses no secret key, and its service account can only send notifications.</li>
+<li>Each school database is protected by Firestore security rules and Firebase App Check, and Google Cloud and Firebase encrypt the data at rest.</li>
+</ul>
+
+<h2 id="en-retention">Data retention and deletion</h2>
+<ul>
+<li>OAuth access token: never stored; it expires within one hour.</li>
+<li>Setup progress (school name, project ID and owner email): kept only in the principal's own browser (local storage) so setup can resume after an interruption, and it never leaves the device. The principal can delete it at any time by clearing the site's data in the browser.</li>
+<li>The school's entry in the central directory: kept while the school uses the platform, and deleted within 30 days of the school's request.</li>
+<li>The project and database in the school's account belong to the school. The school can delete them at any time from its own Google account, and Google then deletes them permanently after 30 days.</li>
+<li>Users can revoke the app's access at any time at <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">myaccount.google.com/permissions</a>.</li>
+</ul>
+
+<h2>School notification sender</h2>
+<p>When a staff member sends an announcement, their phone sends it directly from the school's project to registered parent and staff devices, so each school uses its own notification quota. The staff phone reads from the school's database only what sending needs: notification tokens and each student's class and section. These notifications do not pass through the developer's servers and no data from them reaches the developer. If the school's sender fails for any reason, notifications go through the platform's central sender.</p>
+
+<h2>Contact and deletion requests</h2>
+<p>For questions or data deletion requests, contact the developer, Luay Hameed Hammood Al-Yasiri, at +964 781 111 2210 or +964 776 611 1122, or through "Contact the developer" inside the app. We answer deletion requests within 30 days.</p>
+<p>If the way we use Google user data changes, we update this page and its date, and show the change on the school setup page before asking for permission.</p>
+</section>
+<p style="text-align:center"><a href="index.html">منصة تكامل التربوية · Takamul</a> · <a href="setup.html">إنشاء مدرسة · Create a school</a></p>
+</main>
+</body>
+</html>
