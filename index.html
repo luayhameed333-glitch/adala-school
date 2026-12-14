@@ -2220,39 +2220,64 @@ A.bhKind = k => {
       var card = t.closest('.card');
       (card || t).insertAdjacentElement('afterend', h);
     }
-    var db = delBtnHTML();
-    if (db && !c.querySelector('#tkDelAuto')) { var hh = c.querySelector('#tkGbHint') || (t.closest('.card') || t); hh.insertAdjacentHTML('afterend', db); }
   }
 
   // إدخال الدرجات: إذا العمود محسوب، نعبّي الدرجات تلقائياً والمدرس يراجع ويضغط نشر
-  function fill(c){
+  // مفتاح «التعبئة التلقائية» لكل مادة وشعبة وعمود (يتحفظ بالجهاز)
+  var offKey = function(p){ return 'tk_noauto|' + p.cls + '|' + p.sec + '|' + p.subj + '|' + p.exam; };
+  function autoOn(p){ return !LS.get(offKey(p), 0); }
+  // تعبئة الحقول الفارغة بالمحسوب، أو تفريغ اللي تعبّت تلقائياً (الدرجات المنشورة ما تتغير)
+  function applyAuto(c, on){
     var p = S.pick, N = names(), role = roleOf(p.exam, N);
-    if (!role || !FORM[role]) return;
-    var inputs = $$('.g-in', c);
-    if (!inputs.length) return;
-    var L = (S.cache[p.cls + '|' + p.sec] || {}).l;
-    if (!L) return;
+    var L = (S.cache[p.cls + '|' + p.sec] || {}).l || [];
     var sk = safeKey(p.subj), ek = safeKey(p.exam);
-    var filled = 0, miss = 0, pub = 0;
-    inputs.forEach(function(inp){
+    var r = { filled: 0, miss: 0, pub: 0 };
+    $$('.g-in', c).forEach(function(inp){
       var st = L.find(function(s){ return s.code === inp.dataset.code; });
       if (!st) return;
       var g = (st.grades && st.grades[sk]) || {};
-      var cv = calc(g, role, N, 0);
       var stored = g[ek] && g[ek].v != null;
-      if (stored) pub++;
+      if (stored) r.pub++;
+      if (!on) {
+        if (inp.dataset.tkauto === '1' && inp.value === inp.dataset.tkv) inp.value = '';
+        delete inp.dataset.tkauto; inp.style.background = ''; inp.title = '';
+        validateGrade(inp);
+        return;
+      }
+      var cv = calc(g, role, N, 0);
       if (inp.value === '' && typeof cv === 'number') {
-        inp.value = String(cv); inp.style.background = 'var(--soft)'; inp.title = 'محسوبة تلقائياً'; filled++;
+        inp.value = String(cv); inp.dataset.tkauto = '1'; inp.dataset.tkv = String(cv);
+        inp.style.background = 'var(--soft)'; inp.title = 'محسوبة تلقائياً'; r.filled++;
         validateGrade(inp);
       } else if (typeof cv !== 'number' && inp.value === '' && (st.status || 'مستمر') === 'مستمر') {
-        miss++;
+        r.miss++;
       } else if (typeof cv === 'number' && stored && String(cv) !== String(g[ek].v)) {
         var nm = inp.parentNode && inp.parentNode.querySelector('.nm');
         if (nm && !nm.querySelector('.tkcv')) nm.insertAdjacentHTML('beforeend', '<br><small class="tkcv" style="color:var(--warn)">المحسوب تلقائياً: ' + cv + '</small>');
       }
     });
+    return r;
+  }
+  function noteHTML(p, N, role, on, r){
+    return '<b>' + icon('check', 'sm') + ' عمود «' + esc(p.exam) + '» ' + (on ? 'يتعبّى تلقائياً' : 'تكتبه بيدك') + '</b>' +
+      '<p class="small" style="margin:6px 0 0">' + esc(FTXT(role, N)) + '.</p>' +
+      (on
+        ? (r.filled ? '<p class="small" style="margin:6px 0 0">تعبّت ' + r.filled + ' درجة محسوبة (المظللة). راجعها واضغط «نشر لأولياء الأمور».</p>' : '') +
+          (r.miss ? '<p class="small muted" style="margin:6px 0 0">' + r.miss + ' طالب ما تنحسب درجته لأن وحدة من درجاته ناقصة أو غائب، تكتبها بيدك.</p>' : '') +
+          '<p class="small muted" style="margin:6px 0 8px">إذا درجات الأشهر المنشورة غلط وتريد تكتب الدرجات من سجلك، اضغط الزر وتنشال التعبئة من كل الطلاب.</p>' +
+          '<button class="btn sm" id="tkAutoBtn" onclick="A.tkAuto(0)">' + icon('edit', 'sm') + 'إلغاء التعبئة التلقائية</button>'
+        : '<p class="small muted" style="margin:6px 0 8px">التعبئة التلقائية ملغاة لهذا العمود. اكتب الدرجات بيدك واضغط «نشر لأولياء الأمور». تگدر ترجعها بأي وقت.</p>' +
+          '<button class="btn sm pri" id="tkAutoBtn" onclick="A.tkAuto(1)">' + icon('refresh', 'sm') + 'رجّع التعبئة التلقائية</button>');
+  }
+  function fill(c){
+    var p = S.pick, N = names(), role = roleOf(p.exam, N);
+    if (!role || !FORM[role]) return;
+    if (!$$('.g-in', c).length) return;
+    if (!(S.cache[p.cls + '|' + p.sec] || {}).l) return;
+    var on = autoOn(p);
+    var r = applyAuto(c, on);
     // الدرجات المحسوبة من 100
-    if (filled && !pub) {
+    if (on && r.filled && !r.pub) {
       var gm = $('#gMax');
       if (gm && String(gm.value) !== '100') { gm.value = '100'; A.gMax(gm); }
     }
@@ -2261,65 +2286,24 @@ A.bhKind = k => {
       var d = document.createElement('div');
       d.id = 'tkAutoNote'; d.className = 'card';
       d.style.cssText = 'padding:10px 14px;margin-bottom:10px;border-right:4px solid var(--pri)';
-      d.innerHTML = '<b>' + icon('check', 'sm') + ' عمود «' + esc(p.exam) + '» يُحسب تلقائياً</b>' +
-        '<p class="small" style="margin:6px 0 0">' + esc(FTXT(role, N)) + '.</p>' +
-        (filled ? '<p class="small" style="margin:6px 0 0">عبّينا ' + filled + ' درجة محسوبة (المظللة). راجعها واضغط «نشر لأولياء الأمور».</p>' : '') +
-        (miss ? '<p class="small muted" style="margin:6px 0 0">' + miss + ' طالب ما تنحسب درجته لأن وحدة من درجاته ناقصة أو غائب، تكتبها بيدك إذا تحتاج.</p>' : '');
+      d.innerHTML = noteHTML(p, N, role, on, r);
       first.parentNode.insertBefore(d, first);
-      var db = delBtnHTML();
-      if (db) d.insertAdjacentHTML('afterend', db);
     }
   }
-
-
-  // زر واحد يحذف كل المعدلات والسعي والدرجة النهائية المنشورة لهذه المادة بهذه الشعبة
-  function pubAuto(){
-    var p = S.pick, N = names(), sk = safeKey(p.subj);
-    var L = (S.cache[p.cls + '|' + p.sec] || {}).l || [];
-    var cols = Object.keys(FORM).map(function(r){ return N[r]; }).filter(Boolean);
-    var n = 0;
-    L.forEach(function(s){ var g = (s.grades && s.grades[sk]) || {}; cols.forEach(function(nm){ var q = g[safeKey(nm)]; if (q && q.v != null && !q.auto) n++; }); });
-    return { n: n, cols: cols };
-  }
-  function delBtnHTML(){
-    var P = pubAuto();
-    if (!P.n) return '';
-    return '<div id="tkDelAuto" class="card" style="padding:10px 14px;margin-bottom:10px"><b>' + icon('trash', 'sm') + ' المعدلات والسعي المنشورة لهذه المادة: ' + P.n + ' درجة</b>' +
-      '<p class="small muted" style="margin:6px 0 8px">إذا كانت درجات الأشهر غلط (مثلاً درجة الورقة بدل درجة الشهر)، صحّحها أولاً، وبعدين احذف المعدلات والسعي كلها بضغطة وحدة. بعد الحذف تطلع محسوبة من جديد، وتگدر تنشرها أو تكتب درجاتك بيدك.</p>' +
-      '<button class="btn danger sm" id="tkDelBtn" onclick="A.tkDelAuto()">' + icon('trash', 'sm') + 'حذف المعدلات والسعي والنهائية كلها</button></div>';
-  }
-  A.tkDelAuto = function(){
-    return busy('#tkDelBtn', async function(){
-      var p = S.pick, N = names(), sk = safeKey(p.subj);
-      var cols = Object.keys(FORM).map(function(r){ return N[r]; }).filter(Boolean);
-      var list;
-      try { list = await serverSection(p.cls, p.sec); } catch (x) { return toast('تحقق من الاتصال بالإنترنت ثم أعد المحاولة', 'bad'); }
-      var per = {}, hit = [];
-      list.forEach(function(s){
-        var g = (s.grades && s.grades[sk]) || {};
-        var mine = cols.filter(function(nm){ var q = g[safeKey(nm)]; return q && q.v != null; });
-        if (mine.length) { hit.push({ s: s, cols: mine }); mine.forEach(function(nm){ per[nm] = (per[nm] || 0) + 1; }); }
-      });
-      if (!hit.length) { toast('ما توجد معدلات أو سعي منشورة لهذه المادة', 'bad'); return refresh(); }
-      var lines = Object.keys(per).map(function(nm){ return '• ' + nm + ': ' + per[nm]; }).join('\n');
-      if (!(await confirmBox('سيتم حذف هذه الدرجات المنشورة لمادة ' + p.subj + ' (' + clsName(p.cls) + ' ' + p.sec + ')، ويوصل لكل ولي أمر إشعار تصحيح واحد:\n' + lines + '\n\nدرجات الأشهر ونصف السنة وامتحان نهاية السنة ما تنحذف.', { ok: 'حذفها كلها', danger: true }))) return;
-      var t = now(), pushes = [];
-      var ops = hit.map(function(h){
-        var s = h.s, data = { upd: t };
-        h.cols.forEach(function(nm){ data['grades.' + sk + '.' + safeKey(nm)] = DEL; });
-        data.feed = (s.feed || []).filter(function(f){ return !(f.type === 'grade' && f.subj === p.subj && h.cols.indexOf(f.exam) >= 0); });
-        pushes.push({ code: s.code, body: 'تصحيح: أُلغيت درجات (' + h.cols.join('، ') + ') للطالب ' + firstName(s.name) + ' في مادة ' + p.subj + '، وراح تنزل من جديد بعد التصحيح.' });
-        return { op: 'update', c: 'students', id: s.code, data: data };
-      });
-      for (var i = 0; i < ops.length; i += 200) await DB.batch(ops.slice(i, i + 200));
-      dropCache();
-      pushItems(pushes);
-      cols.forEach(function(nm){ LS.del(draftKey(Object.assign({}, p, { exam: nm }))); });
-      gpDel([].concat.apply([], hit.map(function(h){ return h.cols.map(function(nm){ return h.s.code + '|' + sk + '|' + safeKey(nm); }); })));
-      await log('إلغاء درجات', p.subj + ' - المعدلات والسعي - ' + clsName(p.cls) + ' ' + p.sec + ' - ' + hit.length + ' طالب').catch(function(){});
-      toast('انحذفت ' + Object.values(per).reduce(function(a, b){ return a + b; }, 0) + ' درجة، وهسه تطلع محسوبة من جديد', 'ok');
-      refresh();
-    });
+  // زر واحد: يشيل التعبئة التلقائية من كل الطلاب أو يرجعها (بدون أي حذف أو نشر)
+  A.tkAuto = function(on){
+    var p = S.pick, N = names(), role = roleOf(p.exam, N);
+    if (!role || !FORM[role]) return;
+    if (on) LS.del(offKey(p)); else LS.set(offKey(p), 1);
+    var c = document;
+    var r = applyAuto(c, !!on);
+    if (on && r.filled && !r.pub) {
+      var gm = $('#gMax');
+      if (gm && String(gm.value) !== '100') { gm.value = '100'; A.gMax(gm); }
+    }
+    var d = $('#tkAutoNote');
+    if (d) d.innerHTML = noteHTML(p, N, role, !!on, r);
+    toast(on ? 'رجعت التعبئة التلقائية' : 'انشالت التعبئة التلقائية، اكتب الدرجات بيدك', 'ok');
   };
 
   async function after(c){
@@ -2383,4 +2367,5 @@ A.bhKind = k => {
     });
   };
 })();
+
 boot(); </script> </body> </html> 
