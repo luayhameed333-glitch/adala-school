@@ -2220,6 +2220,8 @@ A.bhKind = k => {
       var card = t.closest('.card');
       (card || t).insertAdjacentElement('afterend', h);
     }
+    var db = delBtnHTML();
+    if (db && !c.querySelector('#tkDelAuto')) { var hh = c.querySelector('#tkGbHint') || (t.closest('.card') || t); hh.insertAdjacentHTML('afterend', db); }
   }
 
   // إدخال الدرجات: إذا العمود محسوب، نعبّي الدرجات تلقائياً والمدرس يراجع ويضغط نشر
@@ -2264,8 +2266,61 @@ A.bhKind = k => {
         (filled ? '<p class="small" style="margin:6px 0 0">عبّينا ' + filled + ' درجة محسوبة (المظللة). راجعها واضغط «نشر لأولياء الأمور».</p>' : '') +
         (miss ? '<p class="small muted" style="margin:6px 0 0">' + miss + ' طالب ما تنحسب درجته لأن وحدة من درجاته ناقصة أو غائب، تكتبها بيدك إذا تحتاج.</p>' : '');
       first.parentNode.insertBefore(d, first);
+      var db = delBtnHTML();
+      if (db) d.insertAdjacentHTML('afterend', db);
     }
   }
+
+
+  // زر واحد يحذف كل المعدلات والسعي والدرجة النهائية المنشورة لهذه المادة بهذه الشعبة
+  function pubAuto(){
+    var p = S.pick, N = names(), sk = safeKey(p.subj);
+    var L = (S.cache[p.cls + '|' + p.sec] || {}).l || [];
+    var cols = Object.keys(FORM).map(function(r){ return N[r]; }).filter(Boolean);
+    var n = 0;
+    L.forEach(function(s){ var g = (s.grades && s.grades[sk]) || {}; cols.forEach(function(nm){ var q = g[safeKey(nm)]; if (q && q.v != null && !q.auto) n++; }); });
+    return { n: n, cols: cols };
+  }
+  function delBtnHTML(){
+    var P = pubAuto();
+    if (!P.n) return '';
+    return '<div id="tkDelAuto" class="card" style="padding:10px 14px;margin-bottom:10px"><b>' + icon('trash', 'sm') + ' المعدلات والسعي المنشورة لهذه المادة: ' + P.n + ' درجة</b>' +
+      '<p class="small muted" style="margin:6px 0 8px">إذا كانت درجات الأشهر غلط (مثلاً درجة الورقة بدل درجة الشهر)، صحّحها أولاً، وبعدين احذف المعدلات والسعي كلها بضغطة وحدة. بعد الحذف تطلع محسوبة من جديد، وتگدر تنشرها أو تكتب درجاتك بيدك.</p>' +
+      '<button class="btn danger sm" id="tkDelBtn" onclick="A.tkDelAuto()">' + icon('trash', 'sm') + 'حذف المعدلات والسعي والنهائية كلها</button></div>';
+  }
+  A.tkDelAuto = function(){
+    return busy('#tkDelBtn', async function(){
+      var p = S.pick, N = names(), sk = safeKey(p.subj);
+      var cols = Object.keys(FORM).map(function(r){ return N[r]; }).filter(Boolean);
+      var list;
+      try { list = await serverSection(p.cls, p.sec); } catch (x) { return toast('تحقق من الاتصال بالإنترنت ثم أعد المحاولة', 'bad'); }
+      var per = {}, hit = [];
+      list.forEach(function(s){
+        var g = (s.grades && s.grades[sk]) || {};
+        var mine = cols.filter(function(nm){ var q = g[safeKey(nm)]; return q && q.v != null; });
+        if (mine.length) { hit.push({ s: s, cols: mine }); mine.forEach(function(nm){ per[nm] = (per[nm] || 0) + 1; }); }
+      });
+      if (!hit.length) { toast('ما توجد معدلات أو سعي منشورة لهذه المادة', 'bad'); return refresh(); }
+      var lines = Object.keys(per).map(function(nm){ return '• ' + nm + ': ' + per[nm]; }).join('\n');
+      if (!(await confirmBox('سيتم حذف هذه الدرجات المنشورة لمادة ' + p.subj + ' (' + clsName(p.cls) + ' ' + p.sec + ')، ويوصل لكل ولي أمر إشعار تصحيح واحد:\n' + lines + '\n\nدرجات الأشهر ونصف السنة وامتحان نهاية السنة ما تنحذف.', { ok: 'حذفها كلها', danger: true }))) return;
+      var t = now(), pushes = [];
+      var ops = hit.map(function(h){
+        var s = h.s, data = { upd: t };
+        h.cols.forEach(function(nm){ data['grades.' + sk + '.' + safeKey(nm)] = DEL; });
+        data.feed = (s.feed || []).filter(function(f){ return !(f.type === 'grade' && f.subj === p.subj && h.cols.indexOf(f.exam) >= 0); });
+        pushes.push({ code: s.code, body: 'تصحيح: أُلغيت درجات (' + h.cols.join('، ') + ') للطالب ' + firstName(s.name) + ' في مادة ' + p.subj + '، وراح تنزل من جديد بعد التصحيح.' });
+        return { op: 'update', c: 'students', id: s.code, data: data };
+      });
+      for (var i = 0; i < ops.length; i += 200) await DB.batch(ops.slice(i, i + 200));
+      dropCache();
+      pushItems(pushes);
+      cols.forEach(function(nm){ LS.del(draftKey(Object.assign({}, p, { exam: nm }))); });
+      gpDel([].concat.apply([], hit.map(function(h){ return h.cols.map(function(nm){ return h.s.code + '|' + sk + '|' + safeKey(nm); }); })));
+      await log('إلغاء درجات', p.subj + ' - المعدلات والسعي - ' + clsName(p.cls) + ' ' + p.sec + ' - ' + hit.length + ' طالب').catch(function(){});
+      toast('انحذفت ' + Object.values(per).reduce(function(a, b){ return a + b; }, 0) + ' درجة، وهسه تطلع محسوبة من جديد', 'ok');
+      refresh();
+    });
+  };
 
   async function after(c){
     try {
