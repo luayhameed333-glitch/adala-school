@@ -2408,12 +2408,14 @@ A.bhKind = k => {
     card.style.borderRight = '4px solid var(--pri)';
     var li = function(t){ return '<li style="margin:4px 0">' + t + '</li>'; };
     card.innerHTML = '<input type="hidden" id="gMax" value="' + oldMax + '">' +
-      '<b>' + icon('info', 'sm') + ' إرشادات إدخال الدرجات</b>' +
-      '<ul class="small" style="margin:8px 0 0;padding-inline-start:20px;line-height:1.7">' +
-        li('جميع الدرجات تُدخل <b>من 100</b>.') +
-        li('يُدخل مدرس المادة <b>الدرجة النهائية لكل شهر</b>، وليس درجة الورقة الامتحانية.') +
-        li('تستخرج المنصة تلقائياً <b>معدل الفصل الأول</b> و<b>معدل الفصل الثاني</b> و<b>السعي السنوي</b> و<b>الدرجة النهائية</b>، دون الحاجة إلى الجمع والقسمة.') +
+      '<b style="color:var(--pri)">' + icon('info', 'sm') + ' مهم لمدرس المادة: أدخل الدرجة النهائية لكل شهر</b>' +
+      '<p class="small" style="margin:8px 0 0;line-height:1.7">جميع الدرجات تُدخل <b>من 100</b>. وإدخال <b>الدرجة النهائية لكل شهر</b>، وليس درجة الورقة الامتحانية، يجعل المنصة:</p>' +
+      '<ul class="small" style="margin:6px 0 0;padding-inline-start:20px;line-height:1.7">' +
+        li('تستخرج تلقائياً <b>معدل الفصل الأول</b> و<b>معدل الفصل الثاني</b> و<b>السعي السنوي</b> و<b>الدرجة النهائية</b>، دون الحاجة إلى الجمع والقسمة.') +
+        li('تنشر هذه المعدلات لأولياء الأمور بضغطة «نشر».') +
+        li('تُدرجها مباشرةً في سجل المدرس.') +
       '</ul>' +
+      '<p class="small" style="margin:6px 0 0;color:var(--warn)">أما إدخال درجة الورقة بدل الدرجة النهائية للشهر، فيُخرج معدلات وسعياً غير صحيحة.</p>' +
       (oldMax !== 100 ? '<p class="small muted" style="margin:8px 0 0">درجات «' + esc(p.exam) + '» منشورة سابقاً من ' + oldMax + '، وتبقى كما هي.</p>' : '');
     $$('.g-in', c).forEach(validateGrade);
   }
@@ -2429,6 +2431,82 @@ A.bhKind = k => {
   ADM.grades = gWrap;
   if (TCH.grades === ag0) TCH.grades = gWrap;
   else { var tg0 = TCH.grades; TCH.grades = async function(c){ var r = await tg0.apply(this, arguments); await after(c); return r; }; }
+
+  // ---- تنبيه قبل النشر: «هل هذه درجات ...؟» مع اختيار نوع الامتحان من نفس الرسالة ----
+  var PUBMODE = null, PUBSW = null, PUBOK = false, PUBWARN = '';
+  function maxFor(exam){
+    var p = S.pick, L = (S.cache[p.cls + '|' + p.sec] || {}).l || [];
+    var sk = safeKey(p.subj), ek = safeKey(exam), q = null;
+    L.some(function(s){ var g = s.grades && s.grades[sk] && s.grades[sk][ek]; if (g && g.v != null) { q = g; return true; } return false; });
+    return q ? gMaxOf(q) : 100;
+  }
+  function pubCountIn(exam){
+    var p = S.pick, L = (S.cache[p.cls + '|' + p.sec] || {}).l || [];
+    var sk = safeKey(p.subj), ek = safeKey(exam), n = 0;
+    L.forEach(function(s){ var g = s.grades && s.grades[sk] && s.grades[sk][ek]; if (g && g.v != null) n++; });
+    return n;
+  }
+  function examAsk(msg, opts){
+    return new Promise(function(res){
+      var cur = S.pick.exam, done = false;
+      var opt = exams().map(function(x){ return '<option' + (x === cur ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('');
+      openModal('تأكيد نوع الامتحان',
+        '<div class="alert warn" style="padding:10px 14px;margin:0 0 10px"><b style="font-size:1.05em">هل هذه درجات «<span id="tkExQ">' + esc(cur) + '</span>»؟</b>' +
+        '<div class="small" style="margin-top:4px">مادة ' + esc(S.pick.subj) + '</div></div>' +
+        (PUBWARN ? '<p class="small" style="margin:0 0 10px;color:var(--bad)">' + esc(PUBWARN) + '</p>' : '') +
+        '<label class="f"><span>إذا لم تكن درجات هذا الامتحان، اختر النوع الصحيح:</span><select class="in" id="tkExSel">' + opt + '</select></label>' +
+        '<p id="tkExHint" class="small muted" style="margin:6px 0 10px;display:none"></p>' +
+        '<p id="tkExMsg" class="small" style="margin:0 0 4px;white-space:pre-line">' + esc(msg) + '</p>' +
+        '<div class="btns"><button class="btn" id="tkExNo">إلغاء</button><button class="btn pri" id="tkExYes">موافق، انشر</button></div>',
+        { onClose: function(){ if (!done) { done = true; res(false); } } });
+      var sel = $('#tkExSel');
+      sel.onchange = function(){
+        var v = sel.value, ch = v !== cur;
+        $('#tkExQ').textContent = v;
+        var h = $('#tkExHint');
+        h.style.display = ch ? '' : 'none';
+        var mm = $('#tkExMsg'); if (mm) mm.textContent = String(msg).split('(' + cur + ')').join('(' + v + ')');
+        h.textContent = ch ? 'ستُنشر الدرجات المكتوبة على «' + v + '» بدلاً من «' + cur + '».' : '';
+      };
+      $('#tkExNo').onclick = function(){ A.closeModal(); };
+      $('#tkExYes').onclick = function(){
+        var v = sel.value;
+        done = true; A.closeModal();
+        if (v !== cur) { PUBSW = v; res(false); } else { PUBOK = true; res(true); }
+      };
+    });
+  }
+  var cb0 = confirmBox;
+  confirmBox = function(msg, opts){
+    var m = PUBMODE; PUBMODE = null;
+    if (m === 'auto') { PUBOK = true; return Promise.resolve(true); }
+    if (m === 'ask') return examAsk(msg, opts);
+    return cb0.apply(this, arguments);
+  };
+  function wrapPub(name){
+    var f0 = A[name];
+    if (typeof f0 !== 'function') return;
+    A[name] = async function(){
+      var self = this, args = arguments;
+      var first = Object.assign({}, S.pick), oldMax = S.gMax;
+      PUBSW = null; PUBOK = false; PUBWARN = ''; PUBMODE = 'ask';
+      try { await f0.apply(self, args); } finally { PUBMODE = null; }
+      if (!PUBSW) return;
+      // غيّر نوع الامتحان من داخل الرسالة: ننشر نفس الدرجات على النوع المختار
+      var to = PUBSW; PUBSW = null; PUBOK = false;
+      var has = pubCountIn(to);
+      S.pick.exam = to; S.gMax = maxFor(to);
+      PUBWARN = has ? 'تنبيه: «' + to + '» فيه درجات منشورة سابقاً لـ ' + has + ' طالب، وستُستبدل بالدرجات المكتوبة.' : '';
+      PUBMODE = has ? 'ask' : 'auto';
+      try { await f0.apply(self, args); } finally { PUBMODE = null; PUBWARN = ''; }
+      if (PUBOK && !PUBSW) { try { LS.del(draftKey(first)); } catch (x) {} return; }
+      // ما انتشر شي: نرجع الاختيار مثل ما كان
+      PUBSW = null;
+      S.pick.exam = first.exam; S.gMax = oldMax;
+    };
+  }
+  wrapPub('publishGrades');
+  wrapPub('publishPaste');
 
   // النتائج النهائية بالإدارة: معدل الفصلين والسعي والنهائية تنحسب إذا ما انتشرت
   var ro0 = resultOf;
