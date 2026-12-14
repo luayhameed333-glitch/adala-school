@@ -2391,7 +2391,34 @@ A.bhKind = k => {
     toast(on ? 'رجعت التعبئة التلقائية' : 'انشالت التعبئة التلقائية، اكتب الدرجات بيدك', 'ok');
   };
 
+  // الدرجة دائماً من 100: يختفي حقل «درجة الامتحان من» وتطلع بداله ملاحظة إرشادية.
+  // امتحان منشور سابقاً من غير 100 (مثلاً 40 من 50) يبقى على درجته القديمة حتى ما تتغير قيمته.
+  function fixMax(c){
+    var gm = $('#gMax', c);
+    if (!gm) return;
+    var card = gm.closest('.card');
+    if (!card || card.id === 'tkMaxNote') return;
+    var p = S.pick, L = (S.cache[p.cls + '|' + p.sec] || {}).l || [];
+    var sk = safeKey(p.subj), ek = safeKey(p.exam);
+    var q = null;
+    L.some(function(s){ var g = s.grades && s.grades[sk] && s.grades[sk][ek]; if (g && g.v != null) { q = g; return true; } return false; });
+    var oldMax = q ? gMaxOf(q) : 100;
+    S.gMax = oldMax;
+    card.id = 'tkMaxNote';
+    card.style.borderRight = '4px solid var(--pri)';
+    var li = function(t){ return '<li style="margin:4px 0">' + t + '</li>'; };
+    card.innerHTML = '<input type="hidden" id="gMax" value="' + oldMax + '">' +
+      '<b>' + icon('info', 'sm') + ' إرشادات إدخال الدرجات</b>' +
+      '<ul class="small" style="margin:8px 0 0;padding-inline-start:20px;line-height:1.7">' +
+        li('جميع الدرجات تُدخل <b>من 100</b>.') +
+        li('يُدخل مدرس المادة <b>الدرجة النهائية لكل شهر</b>، وليس درجة الورقة الامتحانية.') +
+        li('تستخرج المنصة تلقائياً <b>معدل الفصل الأول</b> و<b>معدل الفصل الثاني</b> و<b>السعي السنوي</b> و<b>الدرجة النهائية</b>، دون الحاجة إلى الجمع والقسمة.') +
+      '</ul>' +
+      (oldMax !== 100 ? '<p class="small muted" style="margin:8px 0 0">درجات «' + esc(p.exam) + '» منشورة سابقاً من ' + oldMax + '، وتبقى كما هي.</p>' : '');
+    $$('.g-in', c).forEach(validateGrade);
+  }
   async function after(c){
+    try { if (S.gtab !== 'book') fixMax(c); } catch (x) {}
     try {
       if (S.gtab === 'book') markBook(c);
       else if (!S.gtab || S.gtab === 'quick') fill(c);
