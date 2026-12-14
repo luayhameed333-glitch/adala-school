@@ -2087,24 +2087,109 @@ A.bhKind = k => {
 })();
 /* ---------- ترتيب عناوين الدرجات الافتراضي + حساب معدل الفصل والسعي السنوي والدرجة النهائية تلقائياً (عند المدرسين والإدارة، بدون أي كتابة تلقائية بقاعدة البيانات) ---------- */
 (function(){
-  // الترتيب الافتراضي الجديد: يُكتب للمدارس الجديدة فقط. المدارس الموجودة تبقى على عناوينها المحفوظة.
+  // الترتيب الافتراضي الجديد: للمدارس الجديدة، والمدارس الموجودة تشوفه هم (تحويل الأسماء بالأسفل).
   var LEGACY = DEFAULT_EXAMS.slice();
   var NEW = ['الشهر الأول (الفصل الأول)', 'الشهر الثاني (الفصل الأول)', 'معدل الفصل الأول', 'نصف السنة',
     'الشهر الأول (الفصل الثاني)', 'الشهر الثاني (الفصل الثاني)', 'معدل الفصل الثاني', 'السعي السنوي',
     'درجة امتحان نهاية السنة', 'الدرجة النهائية'];
   DEFAULT_EXAMS.splice(0, DEFAULT_EXAMS.length, ...NEW);
-  // مدرسة قديمة ما عندها قائمة محفوظة (أو عندها القائمة القديمة جداً) تبقى تشوف نفس الترتيب اللي كانت تشوفه قبل
+  // ---- الأسماء الجديدة لكل المدارس (الموجودة والجديدة) ----
+  // المدرسة القديمة تشوف العناوين الجديدة، ودرجاتها المنشورة بالأسماء القديمة تنقرأ تحت الأسماء الجديدة.
+  // ما ينحذف شي: الدرجة تنتقل للاسم الجديد بس لمن ينكتب على نفس الطالب ونفس المادة.
+  var REN = {
+    'الشهر الأول': 'الشهر الأول (الفصل الأول)',
+    'الشهر الثاني': 'الشهر الثاني (الفصل الأول)',
+    'الشهر الثالث': 'الشهر الأول (الفصل الثاني)',
+    'الشهر الرابع': 'الشهر الثاني (الفصل الثاني)'
+  };
+  var REV = {}; Object.keys(REN).forEach(function(o){ REV[safeKey(REN[o])] = safeKey(o); });
+  var RENK = {}; Object.keys(REN).forEach(function(o){ RENK[safeKey(o)] = safeKey(REN[o]); });
+  var MIG = true;
+  function canonExams(raw){
+    var c = (!raw || !raw.length || JSON.stringify(raw) === JSON.stringify(OLD_EXAMS)) ? LEGACY.slice() : raw.slice();
+    // مدرسة بنظام أشهر مختلف (شهر خامس، أو الاسمين القديم والجديد سوية) تبقى على حالها
+    var odd = c.indexOf('الشهر الخامس') >= 0 || Object.keys(REN).some(function(o){ return c.indexOf(o) >= 0 && c.indexOf(REN[o]) >= 0; });
+    MIG = !odd;
+    if (odd) return c;
+    var out = [];
+    c.forEach(function(x){ var y = REN[x] || x; if (out.indexOf(y) < 0) out.push(y); });
+    var fi = out.indexOf('الدرجة النهائية');
+    if (fi >= 0 && out.indexOf('درجة امتحان نهاية السنة') < 0 && out.indexOf('الامتحان النهائي') < 0) out.splice(fi, 0, 'درجة امتحان نهاية السنة');
+    return out;
+  }
   var ls0 = loadSchool;
   loadSchool = async function(){
     var r = await ls0.apply(this, arguments);
-    try {
-      if (r) {
-        var c = r.exams;
-        if (!c || !c.length || JSON.stringify(c) === JSON.stringify(OLD_EXAMS)) r.exams = LEGACY.slice();
-      }
-    } catch (x) {}
+    try { if (r) r.exams = canonExams(r.exams); } catch (x) {}
     return r;
   };
+  // قراءة: درجات الطالب بالأسماء القديمة تنعرض تحت الأسماء الجديدة (بالذاكرة بس)
+  function renGrades(gr){
+    if (!MIG || !gr || typeof gr !== 'object') return gr;
+    Object.keys(gr).forEach(function(sj){
+      var m = gr[sj];
+      if (!m || typeof m !== 'object') return;
+      Object.keys(RENK).forEach(function(o){
+        if (!(o in m)) return;
+        var n = RENK[o];
+        if (m[n] == null) m[n] = m[o];
+        delete m[o];
+      });
+    });
+    return gr;
+  }
+  window.TKREN = { REN: REN, renGrades: renGrades, isOn: function(){ return MIG; }, ops: function(o){ return renOps(o); } };
+  var cs0 = cleanStudent;
+  cleanStudent = function(c){
+    c = cs0.apply(this, arguments);
+    try { if (c && typeof c === 'object' && c.grades) renGrades(c.grades); } catch (x) {}
+    return c;
+  };
+  // كتابة: أي درجة تنكتب أو تنحذف تروح على الاسم الجديد، والاسم القديم لنفس الطالب والمادة ينشال وياها
+  function renData(op, d){
+    if (!MIG || !d || typeof d !== 'object') return d;
+    var o = {};
+    var keys = Object.keys(d);
+    keys.forEach(function(k){
+      var v = d[k];
+      var m = /^grades\.([^.]+)\.([^.]+)$/.exec(k);
+      if (op === 'update' && m) {
+        var ek = RENK[m[2]] || m[2];
+        o['grades.' + m[1] + '.' + ek] = v;
+        var old = REV[ek];
+        if (old && !(('grades.' + m[1] + '.' + old) in o)) o['grades.' + m[1] + '.' + old] = DEL;
+        return;
+      }
+      if (op === 'update' && /^grades\.[^.]+$/.test(k) && v && typeof v === 'object' && !v.__op) {
+        var w = {}; w.x = JSON.parse(JSON.stringify(v)); renGrades(w); o[k] = w.x; return;
+      }
+      if (k === 'grades' && v && typeof v === 'object' && !v.__op) {
+        var g = JSON.parse(JSON.stringify(v)); renGrades(g); o[k] = g; return;
+      }
+      if (!(k in o)) o[k] = v;
+    });
+    // إذا نفس العملية تكتب الاسم القديم والجديد، القيمة المكتوبة تغلب على الحذف
+    return o;
+  }
+  function renOps(ops){
+    if (!MIG || !Array.isArray(ops)) return ops;
+    return ops.map(function(h){
+      if (!h || h.c !== 'students' || (h.op !== 'update' && h.op !== 'set')) return h;
+      var n = Object.assign({}, h); n.data = renData(h.op, h.data); return n;
+    });
+  }
+  var rc0 = rawCommit;
+  rawCommit = function(c, e){
+    var a = [].slice.call(arguments); try { a[0] = renOps(c); } catch (x) {}
+    return rc0.apply(this, a);
+  };
+  if (typeof LocalDB === 'object') {
+    var lg0 = LocalDB.get, ll0 = LocalDB.list, lu0 = LocalDB.update, lst0 = LocalDB.set;
+    LocalDB.get = async function(e, f){ var r = await lg0.apply(this, arguments); if (e === 'students' && r && r.grades) renGrades(r.grades); return r; };
+    LocalDB.list = async function(e){ var r = await ll0.apply(this, arguments); if (e === 'students' && Array.isArray(r)) r.forEach(function(x){ if (x && x.grades) renGrades(x.grades); }); return r; };
+    LocalDB.update = function(e, f, g){ var a = [].slice.call(arguments); if (e === 'students') a[2] = renData('update', g); return lu0.apply(this, a); };
+    LocalDB.set = function(e, f, g){ var a = [].slice.call(arguments); if (e === 'students') a[2] = renData('set', g); return lst0.apply(this, a); };
+  }
 
   // أدوار الأعمدة (يقبل العناوين الجديدة والقديمة)
   var ROLES = {
