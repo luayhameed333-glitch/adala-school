@@ -2581,4 +2581,44 @@ A.bhKind = k => {
   };
 })();
 
+// ---------- صفحة «مدرسة جديدة»: شيل الطريقة اليدوية (خطوات Firebase ولصق الإعدادات) وحط بمكانها طريقة Colab ----------
+// طلب لؤي (15 كانون الأول 2026): «المفروض تحذفها وتخلي طريقتك الجديدة بمكانها». الكود القديم باقي بالأصل وبتاريخ git.
+// وبعدها (20:45Z): «احذف الطريقة القديمة نهائيا هي وفيديوها» — تنشال الآن مع فيديو الـ3 دقائق اللي داخلها. فيديو الـ8 دقائق بأول الصفحة (#nsVid) يشرح زر Google، فيبقى.
+(function(){
+  var NS_DROP_MANUAL = true;
+  var _ns = VIEWS.newschool;
+  if (typeof _ns !== 'function') return;
+  function swap(){
+    var m = document.getElementById('main');
+    if (!m || document.getElementById('nsColab')) return;
+    var cards = Array.prototype.slice.call(m.children);
+    var hasT = function(el, t){ var h = el.querySelector('h3,h2,h4'); return (h ? h.textContent : (el.textContent || '').slice(0, 90)).indexOf(t) >= 0; };
+    var easy = cards.filter(function(c){ return hasT(c, 'الطريقة السهلة'); })[0];
+    if (NS_DROP_MANUAL) cards.forEach(function(c){
+      if (hasT(c, 'قبل التسجيل') || hasT(c, 'تسجيل المدرسة على المنصة')) c.remove();
+    });
+    if (easy && NS_DROP_MANUAL) {
+      Array.prototype.slice.call(easy.querySelectorAll('p,div,span,small,a')).forEach(function(p){
+        if (p.isConnected && p.textContent.indexOf('الخطوات اليدوية') >= 0 && !p.querySelector('a.btn,button') && p.textContent.length < 120) p.remove();
+      });
+    }
+    var box = document.createElement('div');
+    box.className = 'card'; box.id = 'nsColab'; box.style.marginTop = '8px';
+    box.innerHTML = '<h3 style="margin-top:0">' + icon('layers', 'sm') + ' طريقة ثانية: عن طريق Google Colab</h3>'
+      + '<p class="muted small" style="margin-top:0">إذا زر Google فوق ما اشتغل، أو طلعتلك رسالة إن التطبيق وصل الحد، استعمل هذه الطريقة. تشتغل بموافقة جوجل نفسها، وتسوي نفس الشي: قاعدة بيانات مجانية للمدرسة داخل حسابك.</p>'
+      + '<ol class="small" style="margin:6px 0 10px;padding-inline-start:20px;line-height:1.9">'
+      + '<li>اضغط الزر تحت، واكتب اسم المدرسة بالصفحة اللي تنفتح.</li>'
+      + '<li>اضغط الزر الذهبي «إنشاء مدرستي عن طريق Colab».</li>'
+      + '<li>بصفحة Colab اضغط ▶، وإذا طلع تنبيه اضغط Run anyway، وبعدها Allow واختر حساب Gmail المدرسة.</li>'
+      + '<li>انتظر دقيقتين واضغط الزر الأزرق «أكمل تسجيل المدرسة».</li></ol>'
+      + '<a class="btn block" href="' + appBase() + 'setup.html#colab">' + icon('school', 'sm') + 'إنشاء مدرستي عن طريق Colab</a>';
+    if (easy && easy.nextSibling) m.insertBefore(box, easy.nextSibling); else m.appendChild(box);
+  }
+  VIEWS.newschool = function(){
+    var r = _ns.apply(this, arguments);
+    if (r && typeof r.then === 'function') return r.then(function(x){ swap(); return x; });
+    swap(); return r;
+  };
+})();
+
 boot(); </script> </body> </html> 
