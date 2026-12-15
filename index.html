@@ -1802,14 +1802,6 @@ A.bhKind = k => {
       + '<img loading="lazy" decoding="async" alt="' + esc(tileName(k)) + '" src="guide/' + k + '.webp">'
       + openBtn(k) + '</div></details>';
   }
-  /* فيديو شرح إنشاء المدرسة من الصفر: ملف بالموقع نفسه، ما يتحمّل إلا لمن تضغط تشغيل */
-  function videoHTML(){
-    return '<div class="tkg-sec"><div class="sec-t">فيديو: إنشاء المدرسة من الصفر</div>'
-      + '<div class="card tkg-x" style="padding:12px 14px" data-s="فيديو شرح انشاء المدرسة مدرسة جديدة حساب جوجل جيميل Gmail حساب الادارة الصفوف الطلاب الكودات المدرسين بطاقة الدخول">'
-      + '<p class="muted small" style="margin:0 0 8px">شرح بالصوت والصورة (8 دقائق): مدرسة جديدة بحساب Gmail، حساب الإدارة، الصفوف، الطلاب، والمدرسين. حجمه حوالي 10 ميگا، ويتحمّل بس لمن تضغط تشغيل.</p>'
-      + '<video controls playsinline preload="none" poster="guide/school-setup.webp" src="guide/school-setup.mp4" style="display:block;width:100%;max-width:340px;margin:0 auto;border-radius:14px;background:#000;aspect-ratio:9/16"></video>'
-      + '</div></div>';
-  }
   function faqHTML(q){
     return '<details class="tkg-it tkg-q tkg-x" data-s="' + esc(q[0] + ' ' + q[1]) + '"><summary>' + tileIc('x', 'info') + '<span class="n">' + q[0] + '</span>' + icon('chev', 'sm chv') + '</summary><div class="tkg-b"><p>' + q[1] + '</p></div></details>';
   }
@@ -1824,7 +1816,6 @@ A.bhKind = k => {
     c.innerHTML = '<div class="tkg-srch" style="position:sticky"><div style="position:relative">' + icon('search', 'sm') + '<input class="in" id="tkgQ" type="search" placeholder="ابحث بكلمة، مثل: غياب، كود، رمز" oninput="A.tkgFind(this.value)" autocomplete="off"></div></div>'
       + '<div id="tkgBody">'
       + '<div class="tkg-sec">' + stepsHTML() + '</div>'
-      + videoHTML()
       + '<div class="tkg-sec"><div class="sec-t">شرح الأيقونات</div><div class="card" style="padding:2px 12px">' + tiles.map(tileHTML).join('') + '</div></div>'
       + '<div class="tkg-sec"><div class="sec-t">أسئلة شائعة</div><div class="card" style="padding:2px 12px">' + FAQ.map(faqHTML).join('') + '</div></div>'
       + '<div class="tkg-sec tkg-keep"><div class="sec-t">الدعم الفني</div>' + supportHTML() + '</div>'
@@ -1871,6 +1862,29 @@ A.bhKind = k => {
       return;
     }
     return _va.apply(this, arguments);
+  };
+})();
+// ---------- صفحة «مدرسة جديدة»: فيديو شرح إنشاء المدرسة من الصفر بأول الصفحة، قبل زر الإنشاء بحساب Google ----------
+// ملف ثابت بالموقع (guide/school-setup.mp4)، ما يتحمّل إلا لمن ينضغط تشغيل، وما يقرا أي شي من قاعدة البيانات
+(function(){
+  var _ns = VIEWS.newschool;
+  if (typeof _ns !== 'function') return;
+  function addVideo(){
+    var m = document.getElementById('main');
+    if (!m || document.getElementById('nsVid')) return;
+    var url = appBase() + 'guide/school-setup.mp4';
+    var box = document.createElement('div');
+    box.className = 'card'; box.id = 'nsVid'; box.style.marginTop = '8px';
+    box.innerHTML = '<h3 style="margin-top:0">' + icon('eye', 'sm') + ' شاهد قبل ما تبدي: شرح إنشاء المدرسة</h3>'
+      + '<p class="muted small" style="margin-top:0">فيديو 8 دقائق يشرح كل شي من الصفر: إنشاء المدرسة بحساب Gmail، حساب الإدارة، إضافة الصفوف والطلاب والمدرسين. يتحمّل بس لمن تضغط تشغيل (حوالي 10 ميگا).</p>'
+      + '<video src="' + url + '" poster="' + appBase() + 'guide/school-setup.webp" controls playsinline preload="none" style="width:100%;max-width:360px;display:block;margin:8px auto 0;border-radius:14px;background:#242b57;aspect-ratio:9/16"></video>'
+      + '<div class="btns" style="justify-content:center;margin-top:8px"><button class="btn sm" onclick="navigator.clipboard&&navigator.clipboard.writeText(\'' + url + '\');toast(\'تم نسخ رابط الفيديو\')">' + icon('copy', 'sm') + 'نسخ رابط الفيديو</button></div>';
+    m.insertBefore(box, m.firstChild);
+  }
+  VIEWS.newschool = function(){
+    var r = _ns.apply(this, arguments);
+    if (r && typeof r.then === 'function') return r.then(function(x){ addVideo(); return x; });
+    addVideo(); return r;
   };
 })();
 // ---------- بطاقات الكودات: طباعة، أو مشاركة PDF (واتساب وغيره)، أو حفظ PDF بالهاتف ----------
