@@ -1802,6 +1802,14 @@ A.bhKind = k => {
       + '<img loading="lazy" decoding="async" alt="' + esc(tileName(k)) + '" src="guide/' + k + '.webp">'
       + openBtn(k) + '</div></details>';
   }
+  /* فيديو شرح إنشاء المدرسة من الصفر: ملف بالموقع نفسه، ما يتحمّل إلا لمن تضغط تشغيل */
+  function videoHTML(){
+    return '<div class="tkg-sec"><div class="sec-t">فيديو: إنشاء المدرسة من الصفر</div>'
+      + '<div class="card tkg-x" style="padding:12px 14px" data-s="فيديو شرح انشاء المدرسة مدرسة جديدة حساب جوجل جيميل Gmail حساب الادارة الصفوف الطلاب الكودات المدرسين بطاقة الدخول">'
+      + '<p class="muted small" style="margin:0 0 8px">شرح بالصوت والصورة (8 دقائق): مدرسة جديدة بحساب Gmail، حساب الإدارة، الصفوف، الطلاب، والمدرسين. حجمه حوالي 10 ميگا، ويتحمّل بس لمن تضغط تشغيل.</p>'
+      + '<video controls playsinline preload="none" poster="guide/school-setup.webp" src="guide/school-setup.mp4" style="display:block;width:100%;max-width:340px;margin:0 auto;border-radius:14px;background:#000;aspect-ratio:9/16"></video>'
+      + '</div></div>';
+  }
   function faqHTML(q){
     return '<details class="tkg-it tkg-q tkg-x" data-s="' + esc(q[0] + ' ' + q[1]) + '"><summary>' + tileIc('x', 'info') + '<span class="n">' + q[0] + '</span>' + icon('chev', 'sm chv') + '</summary><div class="tkg-b"><p>' + q[1] + '</p></div></details>';
   }
@@ -1816,6 +1824,7 @@ A.bhKind = k => {
     c.innerHTML = '<div class="tkg-srch" style="position:sticky"><div style="position:relative">' + icon('search', 'sm') + '<input class="in" id="tkgQ" type="search" placeholder="ابحث بكلمة، مثل: غياب، كود، رمز" oninput="A.tkgFind(this.value)" autocomplete="off"></div></div>'
       + '<div id="tkgBody">'
       + '<div class="tkg-sec">' + stepsHTML() + '</div>'
+      + videoHTML()
       + '<div class="tkg-sec"><div class="sec-t">شرح الأيقونات</div><div class="card" style="padding:2px 12px">' + tiles.map(tileHTML).join('') + '</div></div>'
       + '<div class="tkg-sec"><div class="sec-t">أسئلة شائعة</div><div class="card" style="padding:2px 12px">' + FAQ.map(faqHTML).join('') + '</div></div>'
       + '<div class="tkg-sec tkg-keep"><div class="sec-t">الدعم الفني</div>' + supportHTML() + '</div>'
