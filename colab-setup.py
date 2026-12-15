@@ -12,7 +12,7 @@ SITE = "https://tkamuledu.com/"
 RULES_SRC = "https://luayhameed333-glitch.github.io/adala-school/setup.html"
 LOCATION = "me-central1"
 STATE = "/content/tk_colab_state.json"
-VER = "c1"
+VER = "c2"
 
 try:
     import requests
@@ -311,6 +311,12 @@ def s_apis(st):
     retry(st, "apis", go, 300)
 
 
+def _svc_off(e):
+    # الخدمة مفعّلة توّاً على المشروع الجديد وجوجل بعده ما نشرها (تأخير طبيعي لدقائق)
+    t = str(e) + getattr(e, "text", "")
+    return getattr(e, "status", 0) in (403, 400) and re.search(r"SERVICE_DISABLED|has not been used in project|it is disabled|accessNotConfigured", t, re.I) and not re.search(r"Tos|terms of service", t, re.I)
+
+
 def s_firebase(st):
     pid = st["projectId"]
     url = FB + "projects/" + pid
@@ -320,36 +326,51 @@ def s_firebase(st):
     except ApiError as e:
         if e.status == 401:
             raise
-    for n in range(4):
+    t0, n, nudged = time.time(), 0, False
+    while True:
         try:
             op = api("POST", url + ":addFirebase", {})
             wait_op(FB, op)
+            note(st, "firebase", "")
             return
         except ApiError as e:
             if e.status == 409 or re.search(r"already exists|ALREADY_EXISTS", str(e)):
                 return
-            if re.search(r"Tos|terms of service", str(e) + e.text, re.I) or (e.status == 403 and n >= 2):
+            n += 1
+            if _svc_off(e) and time.time() - t0 < 420:
+                # نعيد تفعيل خدمة Firebase (ما تضر إذا مفعّلة) وننتظر جوجل ينشرها
+                if not nudged:
+                    nudged = True
+                    try:
+                        api("POST", SU + "projects/%s/services/firebase.googleapis.com:enable" % pid, {})
+                    except ApiError:
+                        pass
+                note(st, "firebase", "ننتظر جوجل يكمّل تشغيل خدمة Firebase على المشروع الجديد، وهذا طبيعي بالدقائق الأولى. لا تغلق الصفحة… (%d ثانية)" % int(time.time() - t0))
+                time.sleep(15)
+            elif re.search(r"Tos|terms of service", str(e) + e.text, re.I) or (e.status == 403 and not _svc_off(e) and n >= 3):
                 raise Fatal(
                     "باقي خطوة وحدة من جوجل: افتح الرابط هذا بنفس حساب المدرسة، وإذا طلعت شروط Firebase أشّر على «I accept» واضغط Continue، ثم ارجع هنا واضغط ▶ مرة ثانية:<br>"
                     '<a href="https://console.firebase.google.com/?forceCheckTos=true" target="_blank">console.firebase.google.com</a>',
                     e.text,
                 )
-            if e.status == 429 or re.search(r"RESOURCE_EXHAUSTED|Provision requests|rate limit", str(e), re.I):
+            elif _svc_off(e):
+                raise Fatal("جوجل بعده ما كمّل تشغيل خدمة Firebase على المشروع. انتظر دقيقتين واضغط ▶ مرة ثانية، والعمل يكمل من نفس الخطوة.", e.text)
+            elif e.status == 429 or re.search(r"RESOURCE_EXHAUSTED|Provision requests|rate limit", str(e), re.I):
                 for t in range(65, 0, -1):
                     if t % 5 == 0:
                         note(st, "firebase", "جوجل يحدّد عدد المدارس اللي تنشأ بنفس الوقت، فننتظر %d ثانية ونكمل وحدنا." % t)
                     time.sleep(1)
                 note(st, "firebase", "")
-            elif is_temp(e):
+            elif is_temp(e) and n < 6:
                 time.sleep(12)
             else:
                 raise
             try:
                 api("GET", url)
+                note(st, "firebase", "")
                 return
             except ApiError:
                 pass
-    raise Fatal("ما گدرنا نفعّل Firebase على المشروع. اضغط ▶ مرة ثانية بعد دقيقة.", "")
 
 
 def s_db(st):
