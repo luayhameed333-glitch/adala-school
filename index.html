@@ -2658,10 +2658,13 @@ A.bhKind = k => {
       + '<div class="card nsP" data-k="g" style="display:none;margin-top:10px">'
       +   '<h3 style="margin-top:0">إنشاء المدرسة بحساب Gmail</h3>'
       +   '<p class="muted small" style="margin-top:0">اكتب اسم المدرسة، واختر حساب Gmail المدرسة ووافق، والمنصة تسوي قاعدة البيانات وتجهزها كاملة وحدها.</p>'
+      +   '<button type="button" class="nsVidBtn" style="display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:4px 0 10px;padding:14px 10px;border-radius:14px;border:2px solid var(--gold);background:rgba(201,162,39,.14);color:var(--ink);font:inherit;font-weight:800;font-size:15px;cursor:pointer">'
+      +     '<svg viewBox="0 0 24 24" width="26" height="26" fill="#c5221f"><circle cx="12" cy="12" r="11"/><path d="M10 8l6 4-6 4z" fill="#fff"/></svg>'
+      +     '<span>شاهد الفيديو التوضيحي قبل البدء</span></button>'
+      +   '<div class="nsVidBox" style="display:none;margin-bottom:10px">'
+      +     vid('school-setup.mp4', 'school-setup.webp', 'فيديو 8 دقائق يشرح من الصفر: إنشاء المدرسة، حساب الإدارة، الصفوف والطلاب والمدرسين.')
+      +   '</div>'
       +   '<a class="btn pri block" href="' + setupHref + '">' + icon('school', 'sm') + 'ابدأ إنشاء المدرسة</a>'
-      +   '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">' + icon('eye', 'sm') + ' فيديو الشرح الكامل (8 دقائق)</summary>'
-      +     vid('school-setup.mp4', 'school-setup.webp', 'يشرح من الصفر: إنشاء المدرسة، حساب الإدارة، الصفوف والطلاب والمدرسين. يتحمّل بس لمن تضغط تشغيل.')
-      +   '</details>'
       + '</div>'
       + '<div class="card nsP" data-k="c" style="display:none;margin-top:10px">'
       +   '<h3 style="margin-top:0">الطريقة الثانية: عن طريق Google Colab</h3>'
@@ -2690,6 +2693,12 @@ A.bhKind = k => {
     };
     Array.prototype.forEach.call(wrap.querySelectorAll('.nsT'), function(b){
       b.addEventListener('click', function(){ pick(b.getAttribute('data-k')); });
+    });
+    var vb = wrap.querySelector('.nsVidBtn'), vx = wrap.querySelector('.nsVidBox');
+    if (vb && vx) vb.addEventListener('click', function(){
+      var v = vx.querySelector('video');
+      vx.style.display = ''; vb.style.display = 'none';
+      if (v) { try { var pr = v.play(); if (pr && pr.catch) pr.catch(function(){}); } catch (e) {} }
     });
   }
   VIEWS.newschool = function(){
