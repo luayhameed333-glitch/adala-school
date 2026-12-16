@@ -2624,7 +2624,7 @@ A.bhKind = k => {
 
 // ---------- صفحة «مدرسة جديدة»: أيقونتين مرتبات بدل البطاقات الطويلة ----------
 // طلب لؤي (16 كانون الأول 2026): «ايقونتين الاول انشاء حساب جيميل ... وفيديو طريقة شرحها بداخل وثاني الطريقة الثانية حتى الشغل يصير مرتب ومو هوسة».
-// الأيقونة 1: إنشاء المدرسة بحساب Gmail (زر Google) + فيديو الشرح (8 دقائق) + لمن ما عنده Gmail: صفحة إنشاء الحساب وفيديو قصير.
+// الأيقونة 1: إنشاء المدرسة بحساب Gmail (زر Google) + فيديو الشرح (8 دقائق). قسم «ما عندك Gmail» انشال بطلبه (16 كانون الأول 20:45Z: «الغي نهائيا»).
 // الأيقونة 2: الطريقة الثانية (Colab). البطاقات القديمة (#nsVid، الطريقة السهلة، #nsColab) تنخفي بس، ما تنحذف.
 (function(){
   var _ns = VIEWS.newschool;
@@ -2661,12 +2661,6 @@ A.bhKind = k => {
       +   '<a class="btn pri block" href="' + setupHref + '">' + icon('school', 'sm') + 'ابدأ إنشاء المدرسة</a>'
       +   '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">' + icon('eye', 'sm') + ' فيديو الشرح الكامل (8 دقائق)</summary>'
       +     vid('school-setup.mp4', 'school-setup.webp', 'يشرح من الصفر: إنشاء المدرسة، حساب الإدارة، الصفوف والطلاب والمدرسين. يتحمّل بس لمن تضغط تشغيل.')
-      +   '</details>'
-      +   '<details style="margin-top:10px"><summary style="cursor:pointer;font-weight:700">' + icon('plus', 'sm') + ' ما عندك Gmail للمدرسة؟ سوّي واحد</summary>'
-      +     '<p class="muted small" style="margin:8px 0 0">يحتاج هاتف ورقم يوصله رمز، ويخلص بدقيقتين. اكتب اسم المدرسة بمكان الاسم، واحفظ كلمة المرور بورقة.</p>'
-      +     '<a class="btn block" style="margin-top:8px" target="_blank" rel="noopener" href="https://accounts.google.com/signup">' + SVG_MAIL.replace(/34/g, '18') + ' افتح صفحة إنشاء Gmail</a>'
-      +     vid('gmail-setup.mp4', 'gmail-setup.webp', 'فيديو قصير (دقيقة وربع) يشرح إنشاء الحساب خطوة بخطوة.')
-      +     '<p class="muted small" style="margin:8px 0 0">بعد ما تخلص، ارجع هنا واضغط «ابدأ إنشاء المدرسة» واختر هذا الحساب.</p>'
       +   '</details>'
       + '</div>'
       + '<div class="card nsP" data-k="c" style="display:none;margin-top:10px">'
