@@ -1,4 +1,35 @@
 <!doctype html> <html lang="ar" dir="rtl"> <head> <meta charset="utf-8"> <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"> <title>منصة تكامل التربوية</title> <meta name="description" content="منصة التواصل بين ثانوية العدالة للبنين وأولياء الأمور"> <meta name="theme-color" content="#26305c"> <link rel="manifest" href="manifest.webmanifest">
+<script id="tk-school-guard">
+/* المدرسة المحفوظة بالجهاز ما تتبدل إلا باختيار صاحب الجهاز:
+   رابط أو إشعار أو QR من برّه التطبيق يفتح مدرسة غير المحفوظة → التطبيق يفتح المدرسة المحفوظة ويسأل قبل الانتقال */
+(function(){try{
+  var L = localStorage, u = new URL(location.href), q = u.searchParams;
+  var nf = q.get('nf') === '1';
+  if (nf) { q.delete('nf'); }
+  function norm(v){ v = String(v || '').trim(); return v === '1' ? 'adala' : v; }
+  var saved = norm(L.getItem('tk_school') || '');
+  if (!saved) { for (var i = 0; i < L.length; i++) { if ((L.key(i) || '').indexOf('adala_') === 0) { saved = 'adala'; break; } } }
+  var target = '';
+  if (q.get('j')) { try { var t = JSON.parse(atob(q.get('j').replace(/-/g, '+').replace(/_/g, '/'))); if (t && t.code) target = norm(t.code); } catch (e) {} }
+  if (!target && q.get('s')) target = norm(q.get('s'));
+  else if (!target && q.get('code') && q.get('home') !== '1') target = 'adala';
+  var hold = false;
+  if (saved && target && target !== saved) {
+    var ok = '';
+    try { ok = sessionStorage.getItem('tk_sw_ok') || ''; sessionStorage.removeItem('tk_sw_ok'); } catch (e) {}
+    var ref = null; try { ref = document.referrer ? new URL(document.referrer) : null; } catch (e) {}
+    var inApp = !nf && ref && ref.origin === location.origin && !/\/sw\.js$/.test(ref.pathname);
+    var known = false;
+    try { var ks = JSON.parse(L.getItem('tk_kids_all') || '[]'); known = ks.some(function(k){ return k && norm(k.school) === target; }); } catch (e) {}
+    if (ok !== target && !inApp && !known) {
+      hold = true;
+      sessionStorage.setItem('tk_sw_ask', JSON.stringify({ t: target, url: location.href.replace(/([?&])nf=1(&|$)/, '$1').replace(/[?&]$/, '') }));
+      ['s', 'j', 'code', 'tl', 'g', 'hs'].forEach(function(k){ q.delete(k); });
+    }
+  }
+  if (hold || nf) history.replaceState(history.state, '', u.pathname + (q.toString() ? '?' + q.toString() : '') + u.hash);
+}catch(e){}})();
+</script>
 <script id="tk-install-js">
 /* زر تثبيت التطبيق في واجهة المنصة (أندرويد: تثبيت مباشر، آيفون: خطوات الإضافة للشاشة الرئيسية) */
 (function(){
@@ -2838,6 +2869,57 @@ A.bhKind = k => {
       }
     } catch (e) {}
     return _boot.apply(this, arguments);
+  };
+})();
+
+
+/* ---------- سؤال قبل تبديل المدرسة: رابط/إشعار لمدرسة ثانية ما يبدّل مدرسة الجهاز بدون موافقة صاحبه ---------- */
+(function(){
+  var _boot = boot;
+  function info(c){
+    return new Promise(function(done){
+      var t = setTimeout(function(){ done(null); }, 5000);
+      try {
+        var u = 'https://firestore.googleapis.com/v1/projects/' + CENTER_CONFIG.projectId +
+          '/databases/(default)/documents/schools/' + encodeURIComponent(c) +
+          '?key=' + encodeURIComponent(CENTER_CONFIG.apiKey) + '&mask.fieldPaths=deleted&mask.fieldPaths=name';
+        fetch(u, { cache: 'no-store' }).then(function(r){
+          if (r.status === 404) { clearTimeout(t); return done({ gone: true }); }
+          if (!r.ok) { clearTimeout(t); return done(null); }
+          return r.json().then(function(j){
+            clearTimeout(t);
+            var f = (j && j.fields) || {};
+            done({ gone: !!(f.deleted && f.deleted.booleanValue === true), name: f.name && f.name.stringValue || '' });
+          });
+        }).catch(function(){ clearTimeout(t); done(null); });
+      } catch (e) { clearTimeout(t); done(null); }
+    });
+  }
+  function go(a){ try { sessionStorage.setItem('tk_sw_ok', a.t); } catch (e) {} location.href = a.url; }
+  async function ask(){
+    var a = null;
+    try { a = JSON.parse(sessionStorage.getItem('tk_sw_ask') || 'null'); sessionStorage.removeItem('tk_sw_ask'); } catch (e) {}
+    if (!a || !a.t || !a.url) return;
+    if (!SCHOOL_CODE || NEUTRAL_START || S.landing) return go(a);
+    var n = '';
+    if (a.t === DEFAULT_SCHOOL) n = APP_NAME;
+    else if (!SCHOOLS[a.t]) {
+      var i = await info(a.t);
+      if (i && i.gone) return toast('هذا الرابط لمدرسة غير موجودة بالمنصة، وبقيت على مدرستك', 'bad');
+      n = (i && i.name) || LS.get('tk_name_' + a.t, '') || '';
+    }
+    var cur = schoolName();
+    var tn = n ? '«' + esc(n) + '»' : 'مدرسة ثانية (رمزها ' + esc(a.t) + ')';
+    A._swGo = function(){ A.closeModal(); go(a); };
+    openModal('رابط لمدرسة ثانية', '<p style="margin-top:0;line-height:1.9">هذا الرابط يفتح ' + tn +
+      '، ومدرستك بهذا الجهاز «' + esc(cur) + '».</p><p class="muted small">إذا ما تعرف هذا الرابط ابقَ بمدرستك.</p>' +
+      '<button class="btn pri block" onclick="A.closeModal()">ابقَ بمدرستي</button>' +
+      '<button class="btn block" style="margin-top:8px" onclick="A._swGo()">انتقل إلى ' + tn + '</button>');
+  }
+  boot = async function(){
+    var r = await _boot.apply(this, arguments);
+    try { setTimeout(function(){ ask().catch(function(){}); }, 400); } catch (e) {}
+    return r;
   };
 })();
 
