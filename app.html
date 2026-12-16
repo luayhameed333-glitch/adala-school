@@ -129,19 +129,8 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 14px 24px}
   function show(id){ document.getElementById(id).hidden = false; }
 
   if (isAndroid) {
-    show('android');
-    // متصفحات داخل التطبيقات (فيسبوك، انستغرام...) غالباً ما تنزّل الملفات
-    if (/FBAN|FBAV|FB_IAB|Instagram|Line\/|Snapchat/i.test(ua)) {
-      document.getElementById('inApp').hidden = false;
-      document.getElementById('chromeBtn').href =
-        'intent://' + location.host + location.pathname + '#Intent;scheme=https;package=com.android.chrome;end';
-    }
-    var btn = document.getElementById('apkBtn');
-    setTimeout(function(){
-      try { btn.click(); } catch (e) { location.href = btn.href; }
-      document.getElementById('aStatus').innerHTML =
-        '<span class="ok">✓ بدأ التحميل.</span> تابع الخطوات تحت.';
-    }, 700);
+    // التثبيت من Chrome فقط، وملف APK يظهر بس إذا ما صار التثبيت
+    location.replace('./?install=1' + (force ? '&tkdev=android' : ''));
   } else if (isIOS) {
     show('ios');
     var safari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|YaBrowser|DuckDuckGo|GSA\/|FBAN|FBAV|Instagram|Line\/|Snapchat|Telegram|WhatsApp/i.test(ua);

@@ -25,13 +25,15 @@
     } catch(e){}
     return ss('tk_in_apk') === '1';
   }
-  window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); bip = e; place(); try { guide(); } catch(x){} });
-  window.addEventListener('appinstalled', function(){ bip = null; ls('tk_pwa_installed', '1'); place(); });
+  window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); bip = e; try { localStorage.removeItem('tk_pwa_installed'); } catch(x){} place(); try { guide(); } catch(x){} });
+  window.addEventListener('appinstalled', function(){ bip = null; ls('tk_pwa_installed', '1'); place(); try { guide(); } catch(x){} });
+  function pwaDone(){ return isAndroid && ls('tk_pwa_installed') === '1'; }
 
   var css = '.tk-inst{display:flex;align-items:center;gap:12px;width:100%;max-width:440px;margin:12px auto 0;padding:12px 14px;border:0;border-radius:16px;background:linear-gradient(135deg,var(--gold,#c9a227),#e2c25a);color:#1d2140;font:inherit;text-align:right;cursor:pointer;box-shadow:0 6px 16px rgba(201,162,39,.28)}.tk-inst.tk-v{margin:0 auto 12px}'
     + '.tk-inst .tk-i{flex:none;width:42px;height:42px;border-radius:12px;background:rgba(255,255,255,.55);display:grid;place-items:center}'
     + '.tk-inst .tk-i svg{width:24px;height:24px}'
-    + '.tk-inst b{display:block;font-size:16px}.tk-inst small{display:block;font-size:12.5px;opacity:.85}'
+    + '.tk-inst b{display:block;font-size:16px}.tk-inst small{display:block;font-size:12.5px;opacity:.85}.tk-inst.tk-done{background:#e3f5ea;color:#13633a;box-shadow:none}'
+    + '.tk-apk,.g-apk{margin-top:12px;border-top:1px solid var(--line,#dde5e3);padding-top:8px;font-size:14px}.tk-apk summary,.g-apk summary{cursor:pointer;color:var(--mut,#5d736f);text-decoration:underline}'
     + '#tk-sheet{position:fixed;inset:0;z-index:99999;background:rgba(10,14,30,.55);display:flex;align-items:flex-end;justify-content:center}'
     + '#tk-sheet .tk-box{width:100%;max-width:520px;background:var(--card,#fff);color:var(--ink,#14302b);border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto;font-family:inherit;line-height:1.8;direction:rtl}'
     + '#tk-sheet h3{margin:0 0 4px;font-size:18px}#tk-sheet p{margin:0 0 6px;color:var(--mut,#5d736f);font-size:14px}'
@@ -53,7 +55,7 @@
     close();
     var d = document.createElement('div'); d.id = 'tk-sheet';
     d.innerHTML = '<div class="tk-box" role="dialog" aria-modal="true">' + html + '<button class="tk-b tk-g" type="button" data-tk-close>إغلاق</button></div>';
-    d.addEventListener('click', function(e){ if (e.target === d || e.target.hasAttribute('data-tk-close')) close(); });
+    d.addEventListener('click', function(e){ if (e.target === d || e.target.hasAttribute('data-tk-close')) close(); else if (e.target.hasAttribute('data-tk-re')) { try { localStorage.removeItem('tk_pwa_installed'); } catch(x){} close(); place(); onClick(); } });
     document.body.appendChild(d);
   }
   function close(){ var o = document.getElementById('tk-sheet'); if (o) o.remove(); }
@@ -67,22 +69,36 @@
       + '<li>انزل بالقائمة واختار <b>إضافة إلى الشاشة الرئيسية</b> ' + ICON_ADD + '</li>'
       + '<li>اضغط <b>إضافة</b> فوق. راح تطلع أيقونة <b>تكامل</b> على شاشتك، ومنها تفتح المنصة دائماً.</li></ol>');
   }
-  function androidSheet(){
+  var APK_LAST = '<details class="tk-apk"><summary>ما صار التثبيت أو ما لكيت الخيار؟</summary><p>حمّل ملف التطبيق وثبّته. بس إذا ما صار التثبيت من المتصفح، حتى ما يتثبّت مرتين.</p><a class="tk-b tk-g" href="%APK%" target="_blank" rel="noopener">تحميل ملف التطبيق</a></details>';
+  function apkLast(open){ return APK_LAST.replace('%APK%', apk()).replace('<details class="tk-apk">', open ? '<details class="tk-apk" open>' : '<details class="tk-apk">'); }
+  function chromeIntent(){
+    var u = new URL(location.href);
+    return 'intent://' + u.host + u.pathname + u.search + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(location.href) + ';end';
+  }
+  function androidSheet(failed){
+    if (pwaDone()) return doneSheet();
+    if (inApp) return sheet('<h3>تثبيت التطبيق</h3><p>إنت فاتح الرابط من داخل تطبيق ثاني. افتحه بمتصفح Chrome، وبعدها اضغط زر التثبيت الأصفر.</p><a class="tk-b" href="' + chromeIntent() + '">افتح بمتصفح Chrome</a>');
     sheet('<h3>تثبيت التطبيق</h3>'
-      + '<p>متصفحك ما سمح بالتثبيت المباشر هسه. اختار وحدة من الطريقتين:</p>'
-      + '<ol><li>من قائمة المتصفح <b>⋮</b> فوق، اختار <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>.</li>'
-      + '<li>أو حمّل ملف التطبيق وثبّته من الزر الجاي.</li></ol>'
-      + '<a class="tk-b" href="' + apk() + '" target="_blank" rel="noopener">تحميل ملف التطبيق</a>'
-      + '<div class="tk-note">إذا فتحت المنصة من فيسبوك أو انستغرام، افتحها بمتصفح Chrome حتى يشتغل التثبيت.</div>');
+      + (failed ? '<div class="tk-note" style="margin:0 0 6px">ما تم التثبيت. جرّب من قائمة المتصفح:</div>' : '<p>من قائمة المتصفح:</p>')
+      + '<ol><li>اضغط النقاط الثلاث <b>⋮</b> فوق.</li>'
+      + '<li>اختار <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>، وبعدها <b>تثبيت</b>.</li></ol>'
+      + apkLast(failed));
+  }
+  function doneSheet(){
+    sheet('<h3>✓ التطبيق مثبّت على هاتفك</h3>'
+      + '<p>افتحه من أيقونة <b>تكامل</b> بالشاشة الرئيسية أو بقائمة التطبيقات.</p>'
+      + '<div class="tk-note">إذا حذفته وتريد ترجعه، اضغط الزر الجاي.</div>'
+      + '<button type="button" class="tk-b tk-g" data-tk-re>تثبيت من جديد</button>');
   }
 
   function onClick(){
+    if (pwaDone()) return doneSheet();
     if (bip) {
       var e = bip; bip = null;
       e.prompt();
       (e.userChoice || Promise.resolve({})).then(function(r){
-        if (r && r.outcome === 'accepted') { ls('tk_pwa_installed', '1'); }
-        place();
+        if (r && r.outcome === 'accepted') { ls('tk_pwa_installed', '1'); place(); }
+        else { place(); androidSheet(true); }
       });
       return;
     }
@@ -92,6 +108,7 @@
 
   function want(){
     if (installed()) return null;
+    if (pwaDone()) return ['✓ التطبيق مثبّت على هاتفك', 'افتحه من أيقونة تكامل بالشاشة الرئيسية', 'done'];
     if (isIOS) return ['تثبيت للآيفون', 'أضف المنصة لشاشتك الرئيسية مثل أي تطبيق'];
     if (isAndroid || bip) return ['ثبّت التطبيق على هاتفك', 'تصير أيقونة تكامل على الشاشة الرئيسية'];
     return null;
@@ -99,6 +116,7 @@
 
   function btnHTML(extra){
     var w = want(); if (!w) return '';
+    if (w[2] === 'done') extra = (extra || '') + ' tk-done';
     return '<button type="button" class="tk-inst ' + (extra || '') + '"><span class="tk-i">' + ICON_DL + '</span><span><b>' + w[0] + '</b><small>' + w[1] + '</small></span></button>';
   }
   /* تستعملها صفحة أولياء الأمور بمكان زر تحميل التطبيق القديم */
@@ -144,7 +162,7 @@
   /* ===== دليل رابط الطالب: قبل الدرجات، ثبّت التطبيق ثم فعّل الإشعارات (مع خيار المتابعة بالمتصفح) ===== */
   var inApp = /FBAN|FBAV|FB_IAB|Instagram|Line\/|Snapchat|Telegram|WhatsApp|; wv\)/i.test(ua);
   var iosSafari = isIOS && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|YaBrowser|DuckDuckGo|GSA\/|FBAN|FBAV|Instagram|Line\/|Snapchat|Telegram|WhatsApp/i.test(ua);
-  var gPhase = '', gTimer = null;
+  var gPhase = '', gTimer = null, gFail = false;
   var gcss = '#tk-guide{position:fixed;inset:0;z-index:99998;background:var(--bg,#f4f6f6);overflow:auto;direction:rtl;font-family:inherit;line-height:1.8;color:var(--ink,#14302b)}'
     + '#tk-guide .g-in{max-width:480px;margin:0 auto;padding:22px 18px calc(24px + env(safe-area-inset-bottom))}'
     + '#tk-guide .g-top{text-align:center;margin-bottom:14px}#tk-guide .g-top img{width:64px;height:64px;border-radius:18px;box-shadow:0 4px 14px rgba(0,0,0,.12)}'
@@ -185,19 +203,25 @@
         + '<li>انزل بالقائمة واختار <b>إضافة إلى الشاشة الرئيسية</b> ' + ICON_ADD + '</li>'
         + '<li>اضغط <b>إضافة</b>، وبعدها افتح أيقونة <b>تكامل</b> من شاشتك. هناك تفعّل الإشعارات وتشوف الدرجات.</li></ol>';
     }
+    if (pwaDone()) return gInstalledBody();
     if (inApp) {
       var u = new URL(startHref);
       var intent = 'intent://' + u.host + u.pathname + u.search + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(startHref) + ';end';
-      return '<p style="margin:0">إنت فاتح الرابط من داخل تطبيق ثاني. افتحه بمتصفح Chrome حتى تكدر تثبّت التطبيق.</p>'
-        + '<a class="g-b" href="' + intent + '">افتح بمتصفح Chrome</a>'
-        + '<a class="g-b g-2" href="' + apk() + '" target="_blank" rel="noopener">أو حمّل ملف التطبيق</a>';
+      return '<p style="margin:0">إنت فاتح الرابط من داخل تطبيق ثاني. افتحه بمتصفح Chrome حتى تكدر تثبّت التطبيق بضغطة وحدة.</p>'
+        + '<a class="g-b" href="' + intent + '">افتح بمتصفح Chrome</a>' + gApk(false);
     }
     if (bip) return '<p style="margin:0">ضغطة وحدة وتصير أيقونة تكامل على شاشتك الرئيسية مثل أي تطبيق.</p>'
       + '<button type="button" class="g-b" data-g="install">ثبّت التطبيق الآن</button>';
-    return '<ol><li>من قائمة المتصفح <b>⋮</b> فوق، اختار <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>.</li>'
-      + '<li>أو حمّل ملف التطبيق من الزر الجاي وثبّته.</li></ol>'
-      + '<a class="g-b" href="' + apk() + '" target="_blank" rel="noopener">تحميل التطبيق</a>'
-      + '<div class="g-note">إذا التطبيق مثبّت عندك من قبل، افتحه من شاشتك الرئيسية.</div>';
+    return (gFail ? '<div class="g-note" style="margin-top:0">ما تم التثبيت. جرّب من قائمة المتصفح:</div>' : '<p style="margin:0">من قائمة المتصفح:</p>')
+      + '<ol><li>اضغط النقاط الثلاث <b>⋮</b> فوق.</li>'
+      + '<li>اختار <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>، وبعدها <b>تثبيت</b>.</li></ol>'
+      + gApk(gFail);
+  }
+  /* ملف APK: بس إذا التثبيت من المتصفح ما صار */
+  function gApk(open){
+    return '<details class="g-apk"' + (open ? ' open' : '') + '><summary>ما صار التثبيت أو ما لكيت الخيار؟</summary>'
+      + '<p style="margin:6px 0 0">حمّل ملف التطبيق وثبّته. بس إذا ما صار التثبيت من المتصفح، حتى ما يتثبّت مرتين.</p>'
+      + '<a class="g-b g-2" href="' + apk() + '" target="_blank" rel="noopener">تحميل ملف التطبيق (APK)</a></details>';
   }
   function gInstalledBody(){
     return '<div class="g-ok" style="margin-top:0">✓ تم تثبيت التطبيق.</div>'
@@ -218,9 +242,9 @@
     if (!isIOS && !isAndroid) return;
     if (gPhase === 'A2') return;
     /* الخطوة ١: رابط الطالب مفتوح بالمتصفح */
-    if (startCode && !installed() && !ss('tk_g_a')) {
+    if ((startCode || startQ.get('install')) && !installed() && !ss('tk_g_a')) {
       if (isIOS) iosStart();
-      var key = bip ? 'Ab' : 'A', o = document.getElementById('tk-guide');
+      var key = (pwaDone() ? 'Ad' : bip ? 'Ab' : 'A') + (gFail ? 'f' : ''), o = document.getElementById('tk-guide');
       if (gPhase !== 'A' || !o || o.getAttribute('data-k') !== key) {
         gShow('A', gInstallBody(), 'أكمل بالمتصفح بدون تثبيت');
         document.getElementById('tk-guide').setAttribute('data-k', key);
@@ -243,7 +267,7 @@
       e.preventDefault(); var ev = bip; bip = null; ev.prompt();
       (ev.userChoice || Promise.resolve({})).then(function(r){
         if (r && r.outcome === 'accepted') { ls('tk_pwa_installed', '1'); gPhase = 'A2'; gShow('A2', gInstalledBody(), 'أكمل بالمتصفح'); }
-        else { gPhase = ''; guide(); }
+        else { gFail = true; gPhase = ''; guide(); }
         place();
       });
     }
