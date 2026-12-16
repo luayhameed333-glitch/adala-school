@@ -2783,4 +2783,62 @@ A.bhKind = k => {
   };
 })();
 
+/* ---------- مدرسة محذوفة: لا يفتح الجهاز مدرسة انحذفت من المنصة، ويرجع المستخدم لاختيار مدرسته ---------- */
+(function(){
+  var _boot = boot;
+  function forget(c){
+    try {
+      localStorage.removeItem('tk_cfg_' + c);
+      localStorage.removeItem('tk_name_' + c);
+      if (localStorage.getItem('tk_school') === c) localStorage.removeItem('tk_school');
+    } catch (e) {}
+  }
+  /* يرجع 'gone' إذا المدرسة محذوفة أو مو موجودة بالسجل المركزي، 'ok' إذا موجودة، 'unknown' إذا ماكو نت */
+  function check(c){
+    return new Promise(function(done){
+      var t = setTimeout(function(){ done('unknown'); }, 5000);
+      try {
+        var u = 'https://firestore.googleapis.com/v1/projects/' + CENTER_CONFIG.projectId +
+          '/databases/(default)/documents/schools/' + encodeURIComponent(c) +
+          '?key=' + encodeURIComponent(CENTER_CONFIG.apiKey) + '&mask.fieldPaths=deleted&mask.fieldPaths=name';
+        fetch(u, { cache: 'no-store' }).then(function(r){
+          if (r.status === 404) { clearTimeout(t); return done('gone'); }
+          if (!r.ok) { clearTimeout(t); return done('unknown'); }
+          return r.json().then(function(j){
+            clearTimeout(t);
+            var f = (j && j.fields) || {};
+            done(f.deleted && f.deleted.booleanValue === true ? 'gone' : 'ok');
+          });
+        }).catch(function(){ clearTimeout(t); done('unknown'); });
+      } catch (e) { clearTimeout(t); done('unknown'); }
+    });
+  }
+  boot = async function(){
+    try {
+      var c = SCHOOL_CODE;
+      var q = new URLSearchParams(location.search);
+      if (c && !SCHOOLS[c] && !NEUTRAL_START && !_school.fromLink && FIREBASE_CONFIG && q.get('new') !== '1') {
+        var k = 'tk_live_' + c, last = 0;
+        try { last = +localStorage.getItem(k) || 0; } catch (e) {}
+        if (!last || Date.now() - last > 3600000) {
+          try { app().innerHTML = loadingHTML('جارِ تشغيل التطبيق…'); } catch (e) {}
+          var r = await check(c);
+          if (r === 'gone') {
+            forget(c);
+            try { localStorage.removeItem(k); } catch (e) {}
+            FIREBASE_CONFIG = null;
+            try { applyTheme(); } catch (e) {}
+            try { history.replaceState({ d: 0 }, '', location.pathname); } catch (e) {}
+            VIEWS.landing();
+            toast('المدرسة المحفوظة بهذا الجهاز انحذفت من المنصة، اكتب رمز مدرستك', 'bad');
+            return;
+          }
+          if (r === 'ok') { try { localStorage.setItem(k, String(Date.now())); } catch (e) {} }
+        }
+      }
+    } catch (e) {}
+    return _boot.apply(this, arguments);
+  };
+})();
+
 boot(); </script> </body> </html> 
