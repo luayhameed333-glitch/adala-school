@@ -14,7 +14,7 @@
   /* للمعاينة فقط: ?tkdev=android أو ?tkdev=ios */
   var tkdev = startQ.get('tkdev'); try { if (tkdev) sessionStorage.setItem('tk_dev', tkdev); tkdev = sessionStorage.getItem('tk_dev'); } catch(e){}
   if (tkdev === 'ios') { isIOS = true; isAndroid = false; } else if (tkdev === 'android') { isIOS = false; isAndroid = true; }
-  var bip = null;
+  var bip = null, installing = false, instTimer = null;
   function ls(k, v){ try{ if(v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); }catch(e){ return null; } }
   function ss(k, v){ try{ if(v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); }catch(e){ return null; } }
   try { if ((document.referrer || '').indexOf('android-app://') === 0) ss('tk_in_apk', '1'); } catch(e){}
@@ -26,7 +26,20 @@
     return ss('tk_in_apk') === '1';
   }
   window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); bip = e; try { localStorage.removeItem('tk_pwa_installed'); } catch(x){} place(); try { guide(); } catch(x){} });
-  window.addEventListener('appinstalled', function(){ bip = null; ls('tk_pwa_installed', '1'); place(); try { guide(); } catch(x){} });
+  window.addEventListener('appinstalled', function(){
+    bip = null; installing = false; clearTimeout(instTimer); ls('tk_pwa_installed', '1'); place();
+    try { if (gPhase === 'A1') gShow('A2', gInstalledBody(), 'أكمل بالمتصفح'); else guide(); } catch(x){}
+  });
+  /* Chrome يكول "قبلت" قبل ما يخلص التثبيت فعلاً، فننتظر حدث appinstalled */
+  function startInstalling(){
+    installing = true; place();
+    clearTimeout(instTimer);
+    instTimer = setTimeout(function(){
+      if (!installing) return;
+      installing = false; gFail = true; place();
+      try { if (gPhase === 'A1') gShow('A1', gSlowBody(), 'أكمل بالمتصفح بدون تثبيت'); } catch(x){}
+    }, 90000);
+  }
   function pwaDone(){ return isAndroid && ls('tk_pwa_installed') === '1'; }
 
   var css = '.tk-inst{display:flex;align-items:center;gap:12px;width:100%;max-width:440px;margin:12px auto 0;padding:12px 14px;border:0;border-radius:16px;background:linear-gradient(135deg,var(--gold,#c9a227),#e2c25a);color:#1d2140;font:inherit;text-align:right;cursor:pointer;box-shadow:0 6px 16px rgba(201,162,39,.28)}.tk-inst.tk-v{margin:0 auto 12px}'
@@ -92,12 +105,13 @@
   }
 
   function onClick(){
+    if (installing) return;
     if (pwaDone()) return doneSheet();
     if (bip) {
       var e = bip; bip = null;
       e.prompt();
       (e.userChoice || Promise.resolve({})).then(function(r){
-        if (r && r.outcome === 'accepted') { ls('tk_pwa_installed', '1'); place(); }
+        if (r && r.outcome === 'accepted') { startInstalling(); }
         else { place(); androidSheet(true); }
       });
       return;
@@ -109,6 +123,7 @@
   function want(){
     if (installed()) return null;
     if (pwaDone()) return ['✓ التطبيق مثبّت على هاتفك', 'افتحه من أيقونة تكامل بالشاشة الرئيسية', 'done'];
+    if (installing) return ['جاري التثبيت…', 'انتظر لحظات حتى تطلع أيقونة تكامل على شاشتك', 'wait'];
     if (isIOS) return ['تثبيت للآيفون', 'أضف المنصة لشاشتك الرئيسية مثل أي تطبيق'];
     if (isAndroid || bip) return ['ثبّت التطبيق على هاتفك', 'تصير أيقونة تكامل على الشاشة الرئيسية'];
     return null;
@@ -117,6 +132,7 @@
   function btnHTML(extra){
     var w = want(); if (!w) return '';
     if (w[2] === 'done') extra = (extra || '') + ' tk-done';
+    if (w[2] === 'wait') extra = (extra || '') + ' tk-wait';
     return '<button type="button" class="tk-inst ' + (extra || '') + '"><span class="tk-i">' + ICON_DL + '</span><span><b>' + w[0] + '</b><small>' + w[1] + '</small></span></button>';
   }
   /* تستعملها صفحة أولياء الأمور بمكان زر تحميل التطبيق القديم */
@@ -175,6 +191,7 @@
     + '#tk-guide .g-b{display:block;width:100%;box-sizing:border-box;text-align:center;text-decoration:none;border:0;border-radius:14px;padding:14px;font:inherit;font-size:17px;font-weight:700;cursor:pointer;margin-top:12px;background:linear-gradient(135deg,var(--gold,#c9a227),#e2c25a);color:#1d2140}'
     + '#tk-guide .g-b.g-2{background:var(--pri,#0f4c5c);color:#fff;font-size:15.5px}'
     + '#tk-guide .g-note{background:#fff6dd;color:#5b4300;border-radius:12px;padding:9px 12px;font-size:13.5px;margin:10px 0 0}'
+    + '#tk-guide .g-wait{display:flex;align-items:center;gap:10px;font-size:16px}#tk-guide .g-spin,.tk-wait .tk-i{width:22px;height:22px;border:3px solid rgba(0,0,0,.12);border-top-color:#c9a227;border-radius:50%;animation:tkspin 1s linear infinite;flex:none}@keyframes tkspin{to{transform:rotate(360deg)}}.tk-wait .tk-i svg{display:none}.tk-inst.tk-wait{opacity:.9;cursor:default}'
     + '#tk-guide .g-ok{background:#e3f5ea;color:#13633a;border-radius:12px;padding:10px 12px;font-size:14.5px;margin:10px 0 0}'
     + '#tk-guide .g-skip{display:block;margin:18px auto 0;background:none;border:0;color:var(--mut,#5d736f);font:inherit;font-size:13.5px;text-decoration:underline;cursor:pointer;visibility:hidden}#tk-guide .g-skip.vis{visibility:visible}';
   var ICON_BELL = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-4px"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>';
@@ -184,7 +201,7 @@
     gPhase = phase;
     var o = document.getElementById('tk-guide');
     if (!o) { o = document.createElement('div'); o.id = 'tk-guide'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); document.body.appendChild(o); }
-    var a = phase === 'A', done = phase === 'B';
+    var a = phase.charAt(0) === 'A', done = phase === 'B' || phase === 'A2';
     o.innerHTML = '<div class="g-in"><div class="g-top"><img src="' + gIcon() + '" alt=""><h2>' + (a ? 'قبل ما تشوف درجات الطالب' : 'آخر خطوة: فعّل الإشعارات') + '</h2>'
       + '<p class="g-sub">' + (a ? 'ثبّت تطبيق تكامل على هاتفك وفعّل الإشعارات، حتى توصلك الدرجات والغياب أول بأول وما يضيع منك الرابط.' : 'حتى توصلك درجات الطالب وغياباته وتبليغات المدرسة حتى لو كان التطبيق مسدود.') + '</p></div>'
       + '<div class="g-steps"><div class="g-st ' + (a ? 'on' : 'ok') + '">١. ثبّت التطبيق' + (done ? ' ✓' : '') + '</div><div class="g-st ' + (a ? '' : 'on') + '">٢. فعّل الإشعارات</div></div>'
@@ -223,6 +240,14 @@
       + '<p style="margin:6px 0 0">حمّل ملف التطبيق وثبّته. بس إذا ما صار التثبيت من المتصفح، حتى ما يتثبّت مرتين.</p>'
       + '<a class="g-b g-2" href="' + apk() + '" target="_blank" rel="noopener">تحميل ملف التطبيق (APK)</a></details>';
   }
+  function gWaitBody(){
+    return '<div class="g-wait"><span class="g-spin"></span><b>جاري التثبيت…</b></div>'
+      + '<p style="margin:10px 0 0">انتظر لحظات وخلي الصفحة مفتوحة. من يخلص التثبيت نكلك هنا.</p>';
+  }
+  function gSlowBody(){
+    return '<div class="g-note" style="margin-top:0">التثبيت طوّل. إذا طلعت أيقونة <b>تكامل</b> على شاشتك، افتحها منها.</div>'
+      + '<p style="margin:10px 0 0">إذا ما طلعت، من قائمة المتصفح: اضغط <b>⋮</b> فوق، واختار <b>تثبيت التطبيق</b>.</p>' + gApk(false);
+  }
   function gInstalledBody(){
     return '<div class="g-ok" style="margin-top:0">✓ تم تثبيت التطبيق.</div>'
       + '<p style="margin:10px 0 0">افتح أيقونة <b>تكامل</b> من شاشتك الرئيسية، وراح يطلب منك تفعيل الإشعارات.</p>'
@@ -240,7 +265,7 @@
 
   function guide(){
     if (!isIOS && !isAndroid) return;
-    if (gPhase === 'A2') return;
+    if (gPhase === 'A1' || gPhase === 'A2') return;
     /* الخطوة ١: رابط الطالب مفتوح بالمتصفح */
     if ((startCode || startQ.get('install')) && !installed() && !ss('tk_g_a')) {
       if (isIOS) iosStart();
@@ -266,7 +291,7 @@
     else if (g === 'install' && bip) {
       e.preventDefault(); var ev = bip; bip = null; ev.prompt();
       (ev.userChoice || Promise.resolve({})).then(function(r){
-        if (r && r.outcome === 'accepted') { ls('tk_pwa_installed', '1'); gPhase = 'A2'; gShow('A2', gInstalledBody(), 'أكمل بالمتصفح'); }
+        if (r && r.outcome === 'accepted') { if (pwaDone()) gShow('A2', gInstalledBody(), 'أكمل بالمتصفح'); else { gShow('A1', gWaitBody(), 'أكمل بالمتصفح'); startInstalling(); } }
         else { gFail = true; gPhase = ''; guide(); }
         place();
       });
