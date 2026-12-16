@@ -2923,4 +2923,85 @@ A.bhKind = k => {
   };
 })();
 
+
+/* ---------- دخول الكادر بثلاث حقول: رمز المدرسة + الهاتف/اسم المستخدم + الرمز. المدرسة تنحفظ بالجهاز بس بعد دخول ناجح ---------- */
+(function(){
+  function norm(v){ v = toEn(String(v || '')).replace(/\D/g, '').replace(/^0+/, ''); return SCHOOL_ALIAS[v] || v; }
+  function ss(k, v){ try { if (v === undefined) { var x = sessionStorage.getItem(k); sessionStorage.removeItem(k); return x ? JSON.parse(x) : null; } sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
+  var pending = ss('tk_pl');
+  if (pending && (Date.now() - pending.at > 60000 || pending.s !== SCHOOL_CODE)) pending = null;
+  var typed = ss('tk_typed_sc');
+  if (typed && (Date.now() - typed.at > 300000 || typed.s !== SCHOOL_CODE)) typed = null;
+
+  /* شاشة الدخول: حقل رمز المدرسة فوق */
+  var _login = VIEWS.login;
+  VIEWS.login = function (kind) {
+    var r = _login.apply(this, arguments);
+    try {
+      var lu = document.getElementById('lu');
+      var l = lu && lu.closest('label');
+      if (l && !document.getElementById('lsc')) {
+        l.insertAdjacentHTML('beforebegin', '<label class="f"><span>رمز المدرسة</span><input class="in" id="lsc" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="رقم مدرستك من الإدارة"></label>');
+        var sc = document.getElementById('lsc');
+        if (typed) sc.value = typed.v;
+        if (pending && pending.k === kind) {
+          var p = pending; pending = null;
+          sc.value = p.v; lu.value = p.u;
+          var lp = document.getElementById('lp'); if (lp) lp.value = p.p;
+          setTimeout(function(){
+            Promise.resolve(A.doLogin(kind)).then(function(){
+              if (!S.me && p.prev && p.prev !== SCHOOL_CODE) { try { localStorage.setItem('tk_school', p.prev); } catch (e) {} }
+            }, function(){
+              if (p.prev && p.prev !== SCHOOL_CODE) { try { localStorage.setItem('tk_school', p.prev); } catch (e) {} }
+            });
+          }, 300);
+        }
+      }
+    } catch (e) {}
+    return r;
+  };
+
+  /* الدخول: إذا الرمز لمدرسة ثانية، يتأكد منها ويدخل بيها، وإذا لنفس المدرسة يدخل عادي */
+  var _do = A.doLogin;
+  A.doLogin = function (kind) {
+    var el = document.getElementById('lsc');
+    if (!el) return _do.apply(this, arguments);
+    var raw = toEn(el.value || '').replace(/\D/g, '').replace(/^0+/, '');
+    var c = norm(raw);
+    if (!c) { el.focus(); return toast('اكتب رمز المدرسة', 'bad'); }
+    var u = val('lu'), pw = (document.getElementById('lp') || {}).value || '';
+    if (!u || !pw) return toast('اكتب رقم الهاتف أو اسم المستخدم وكلمة السر', 'bad');
+    if (c === SCHOOL_CODE) return _do.apply(this, arguments);
+    return busy('#loginBtn', async function(){
+      if (!SCHOOLS[c]) {
+        var j = null;
+        try { j = await centerGet('schools', c); } catch (e) {}
+        if (!j || !j.cfg || j.deleted) return toast('رمز المدرسة غير صحيح، تأكد منه مع إدارة مدرستك', 'bad');
+        try { localStorage.setItem('tk_cfg_' + c, JSON.stringify(j.cfg)); if (j.name) LS.set('tk_name_' + c, j.name); } catch (e) {}
+      }
+      var prev = ''; try { prev = localStorage.getItem('tk_school') || ''; } catch (e) {}
+      ss('tk_pl', { s: c, v: raw, k: kind, u: u, p: pw, at: Date.now(), prev: prev });
+      try { sessionStorage.setItem('tk_sw_ok', c); } catch (e) {}
+      location.href = appBase() + '?s=' + encodeURIComponent(c) + '&g=' + kind;
+    });
+  };
+
+  /* أول فتحة: الرمز اللي ينكتب بالشاشة الأولى يبقى معبّى بشاشة الدخول، ومثال الرمز ما يكون رقم مدرسة حقيقية */
+  var _land = A.landSchool;
+  if (typeof _land === 'function') {
+    A.landSchool = function (g) {
+      try { var raw = toEn(val('lnSch') || '').replace(/\D/g, '').replace(/^0+/, ''); if (raw) ss('tk_typed_sc', { s: norm(raw), v: raw, at: Date.now() }); } catch (e) {}
+      return _land.apply(this, arguments);
+    };
+  }
+  var _gate = A.landGate;
+  if (typeof _gate === 'function') {
+    A.landGate = function () {
+      var r = _gate.apply(this, arguments);
+      try { var i = document.getElementById('lnSch'); if (i) i.setAttribute('placeholder', 'رقم مدرستك من الإدارة'); } catch (e) {}
+      return r;
+    };
+  }
+})();
+
 boot(); </script> </body> </html> 
