@@ -253,6 +253,11 @@
       + '<p style="margin:10px 0 0">افتح أيقونة <b>تكامل</b> من شاشتك الرئيسية، وراح يطلب منك تفعيل الإشعارات.</p>'
       + '<button type="button" class="g-b g-2" data-g="skip">أو أكمل هنا</button>';
   }
+  function pushOk(){ return 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window; }
+  function gPermBody(){
+    return '<p style="margin:0">اضغط الزر، وبعدها اختار <b>سماح</b> بالرسالة اللي تطلع.</p>'
+      + '<button type="button" class="g-b" data-g="perm">' + ICON_BELL + ' فعّل الإشعارات</button>';
+  }
   function gPushBody(){
     var denied = false; try { denied = Notification.permission === 'denied'; } catch(e){}
     if (denied) return '<div class="g-note" style="margin-top:0">الإشعارات ممنوعة بهذا الهاتف. حتى تفعّلها:</div>'
@@ -276,6 +281,15 @@
       }
       return;
     }
+    /* الإذن صار موجود بس الاشتراك ما تسجّل: نفعّله وحده مرة وحدة */
+    var perm = 'default'; try { perm = Notification.permission; } catch(x){}
+    var pb0 = document.getElementById('pushBtn');
+    if (pb0 && perm === 'granted' && !ss('tk_auto_push') && !document.querySelector('.modal #pushBtn, [role=dialog] #pushBtn')) { ss('tk_auto_push', '1'); try { pb0.click(); } catch(x){} return; }
+    /* الخطوة ٢ بالتطبيق المثبّت حتى قبل ما يفتح طالب: نطلب إذن الإشعارات */
+    if (installed() && !pb0 && perm === 'default' && pushOk() && !ss('tk_g_b')) {
+      if (gPhase !== 'B') gShow('B', gPermBody(), 'لاحقاً');
+      return;
+    }
     /* الخطوة ٢: الإشعارات، لما زر التفعيل مال التطبيق يكون ظاهر بصفحة الطالب */
     if (document.getElementById('pushBtn') && !ss('tk_g_b')) {
       if (gPhase !== 'B') gShow('B', gPushBody(), 'لاحقاً');
@@ -295,6 +309,15 @@
         else { gFail = true; gPhase = ''; guide(); }
         place();
       });
+    }
+    else if (g === 'perm') {
+      e.preventDefault();
+      try {
+        Promise.resolve(Notification.requestPermission()).then(function(p){
+          if (p === 'granted') { ss('tk_g_b', '1'); gClose(); var pb = document.getElementById('pushBtn'); if (pb) { ss('tk_auto_push', '1'); pb.click(); } }
+          else gShow('B', (p === 'denied' || document.getElementById('pushBtn')) ? gPushBody() : gPermBody(), 'لاحقاً');
+        });
+      } catch(x){ gClose(); }
     }
     else if (g === 'push') {
       e.preventDefault();
