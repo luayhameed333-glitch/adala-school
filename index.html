@@ -2622,4 +2622,87 @@ A.bhKind = k => {
   };
 })();
 
+// ---------- صفحة «مدرسة جديدة»: أيقونتين مرتبات بدل البطاقات الطويلة ----------
+// طلب لؤي (16 كانون الأول 2026): «ايقونتين الاول انشاء حساب جيميل ... وفيديو طريقة شرحها بداخل وثاني الطريقة الثانية حتى الشغل يصير مرتب ومو هوسة».
+// الأيقونة 1: إنشاء المدرسة بحساب Gmail (زر Google) + فيديو الشرح (8 دقائق) + لمن ما عنده Gmail: صفحة إنشاء الحساب وفيديو قصير.
+// الأيقونة 2: الطريقة الثانية (Colab). البطاقات القديمة (#nsVid، الطريقة السهلة، #nsColab) تنخفي بس، ما تنحذف.
+(function(){
+  var _ns = VIEWS.newschool;
+  if (typeof _ns !== 'function') return;
+  var COLAB = 'https://colab.research.google.com/github/luayhameed333-glitch/adala-school/blob/main/tkamul-colab.ipynb';
+  var SVG_MAIL = '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></svg>';
+  var SVG_COLAB = '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="12" r="4.5"/><circle cx="16" cy="12" r="4.5"/></svg>';
+  function vid(file, poster, note){
+    var url = appBase() + 'guide/' + file;
+    return '<video src="' + url + '" poster="' + appBase() + 'guide/' + poster + '" controls playsinline preload="none" style="width:100%;max-width:320px;display:block;margin:8px auto 0;border-radius:14px;background:#242b57;aspect-ratio:9/16"></video>'
+      + '<p class="muted small" style="text-align:center;margin:4px 0 0">' + note + '</p>';
+  }
+  function build(){
+    var m = document.getElementById('main');
+    if (!m || document.getElementById('nsTiles')) return;
+    var kids = Array.prototype.slice.call(m.children);
+    var hasT = function(el, t){ var h = el.querySelector('h3,h2,h4'); return (h ? h.textContent : (el.textContent || '').slice(0, 90)).indexOf(t) >= 0; };
+    var easy = kids.filter(function(c){ return hasT(c, 'الطريقة السهلة'); })[0];
+    var gl = easy && easy.querySelector('a[href*="setup.html"]');
+    var setupHref = gl ? gl.getAttribute('href') : appBase() + 'setup.html';
+    var old = [document.getElementById('nsVid'), easy, document.getElementById('nsColab')].filter(Boolean);
+    var anchor = old[0] || null;
+    var wrap = document.createElement('div');
+    wrap.id = 'nsTiles'; wrap.style.marginTop = '8px';
+    var tile = 'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:120px;padding:14px 8px;border-radius:18px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:800;font-size:14.5px;line-height:1.35;text-align:center;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.08)';
+    wrap.innerHTML = '<p class="muted small" style="margin:0 0 8px;text-align:center">اختار طريقة وحدة من الثنتين:</p>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'
+      + '<button type="button" class="nsT" data-k="g" style="' + tile + '"><span style="color:#c5221f">' + SVG_MAIL + '</span><span>إنشاء المدرسة بحساب Gmail</span><span class="muted" style="font-size:11.5px;font-weight:500">الطريقة الأولى</span></button>'
+      + '<button type="button" class="nsT" data-k="c" style="' + tile + '"><span style="color:#e8710a">' + SVG_COLAB + '</span><span>الطريقة الثانية عن طريق Colab</span><span class="muted" style="font-size:11.5px;font-weight:500">إذا الأولى ما اشتغلت</span></button>'
+      + '</div>'
+      + '<div class="card nsP" data-k="g" style="display:none;margin-top:10px">'
+      +   '<h3 style="margin-top:0">إنشاء المدرسة بحساب Gmail</h3>'
+      +   '<p class="muted small" style="margin-top:0">اكتب اسم المدرسة، واختر حساب Gmail المدرسة ووافق، والمنصة تسوي قاعدة البيانات وتجهزها كاملة وحدها.</p>'
+      +   '<a class="btn pri block" href="' + setupHref + '">' + icon('school', 'sm') + 'ابدأ إنشاء المدرسة</a>'
+      +   '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">' + icon('eye', 'sm') + ' فيديو الشرح الكامل (8 دقائق)</summary>'
+      +     vid('school-setup.mp4', 'school-setup.webp', 'يشرح من الصفر: إنشاء المدرسة، حساب الإدارة، الصفوف والطلاب والمدرسين. يتحمّل بس لمن تضغط تشغيل.')
+      +   '</details>'
+      +   '<details style="margin-top:10px"><summary style="cursor:pointer;font-weight:700">' + icon('plus', 'sm') + ' ما عندك Gmail للمدرسة؟ سوّي واحد</summary>'
+      +     '<p class="muted small" style="margin:8px 0 0">يحتاج هاتف ورقم يوصله رمز، ويخلص بدقيقتين. اكتب اسم المدرسة بمكان الاسم، واحفظ كلمة المرور بورقة.</p>'
+      +     '<a class="btn block" style="margin-top:8px" target="_blank" rel="noopener" href="https://accounts.google.com/signup">' + SVG_MAIL.replace(/34/g, '18') + ' افتح صفحة إنشاء Gmail</a>'
+      +     vid('gmail-setup.mp4', 'gmail-setup.webp', 'فيديو قصير (دقيقة وربع) يشرح إنشاء الحساب خطوة بخطوة.')
+      +     '<p class="muted small" style="margin:8px 0 0">بعد ما تخلص، ارجع هنا واضغط «ابدأ إنشاء المدرسة» واختر هذا الحساب.</p>'
+      +   '</details>'
+      + '</div>'
+      + '<div class="card nsP" data-k="c" style="display:none;margin-top:10px">'
+      +   '<h3 style="margin-top:0">الطريقة الثانية: عن طريق Google Colab</h3>'
+      +   '<p class="muted small" style="margin-top:0">إذا الطريقة الأولى ما اشتغلت، أو طلعتلك رسالة إن التطبيق وصل الحد. تسوي نفس الشي: قاعدة بيانات مجانية للمدرسة داخل حسابك.</p>'
+      +   '<ol class="small" style="margin:6px 0 10px;padding-inline-start:20px;line-height:1.9">'
+      +   '<li>اضغط الزر تحت، تنفتح صفحة Colab.</li>'
+      +   '<li>اكتب اسم المدرسة بالمربع واضغط ▶.</li>'
+      +   '<li>إذا طلع تنبيه اضغط Run anyway، وبعدها Allow واختر حساب Gmail المدرسة. هذا الاختيار مرة وحدة، والباقي يمشي على نفس الحساب.</li>'
+      +   '<li>انتظر دقيقتين، ويطلعلك رقم مدرستك بنفس الصفحة. احفظ صورته.</li></ol>'
+      +   '<a class="btn pri block" target="_blank" rel="noopener" href="' + COLAB + '">' + icon('school', 'sm') + 'إنشاء مدرستي عن طريق Colab</a>'
+      + '</div>';
+    if (anchor) m.insertBefore(wrap, anchor); else m.appendChild(wrap);
+    old.forEach(function(el){ el.style.display = 'none'; });
+    var pick = function(k){
+      Array.prototype.forEach.call(wrap.querySelectorAll('.nsT'), function(b){
+        var on = b.getAttribute('data-k') === k;
+        b.style.borderColor = on ? 'var(--gold)' : 'var(--line)';
+        b.style.background = on ? 'rgba(201,162,39,.12)' : 'var(--card)';
+      });
+      Array.prototype.forEach.call(wrap.querySelectorAll('.nsP'), function(p){
+        p.style.display = p.getAttribute('data-k') === k ? '' : 'none';
+        if (p.style.display === 'none') Array.prototype.forEach.call(p.querySelectorAll('video'), function(v){ try { v.pause(); } catch (e) {} });
+      });
+      var p = wrap.querySelector('.nsP[data-k="' + k + '"]');
+      if (p && p.scrollIntoView) setTimeout(function(){ p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30);
+    };
+    Array.prototype.forEach.call(wrap.querySelectorAll('.nsT'), function(b){
+      b.addEventListener('click', function(){ pick(b.getAttribute('data-k')); });
+    });
+  }
+  VIEWS.newschool = function(){
+    var r = _ns.apply(this, arguments);
+    if (r && typeof r.then === 'function') return r.then(function(x){ build(); return x; });
+    build(); return r;
+  };
+})();
+
 boot(); </script> </body> </html> 

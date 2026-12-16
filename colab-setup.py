@@ -12,7 +12,7 @@ SITE = "https://tkamuledu.com/"
 RULES_SRC = "https://luayhameed333-glitch.github.io/adala-school/setup.html"
 LOCATION = "me-central1"
 STATE = "/content/tk_colab_state.json"
-VER = "c3"
+VER = "c4"
 
 try:
     import requests
@@ -125,11 +125,43 @@ def token():
         c, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
         c.refresh(Request())
         _creds[0] = c
+        _find_email(c)
     if not c.valid:
         from google.auth.transport.requests import Request
 
         c.refresh(Request())
     return c.token
+
+
+# 16 كانون الأول: لؤي طلب الحساب ينختار مرة وحدة بالبداية (Allow)، وكل رابط بعده (Firebase وغيره) ينفتح على نفس الحساب تلقائياً
+ACCT = [""]
+
+
+def _find_email(c):
+    em = ""
+    try:
+        r = requests.get("https://oauth2.googleapis.com/tokeninfo", params={"access_token": c.token}, timeout=20)
+        em = (r.json() or {}).get("email", "") or ""
+    except Exception:
+        em = ""
+    if not em:
+        try:
+            import subprocess
+
+            em = subprocess.run(["gcloud", "config", "get-value", "account"], capture_output=True, text=True, timeout=30).stdout.strip()
+        except Exception:
+            em = ""
+    if "@" in em:
+        ACCT[0] = em
+
+
+def acct_url(url):
+    em = ACCT[0]
+    if not em:
+        return url
+    from urllib.parse import quote
+
+    return url + ("&" if "?" in url else "?") + "authuser=" + quote(em)
 
 
 class ApiError(Exception):
@@ -280,7 +312,8 @@ def s_project(st):
             if re.search(r"project quota|too many projects|exceeded your allotted project quota", str(e) + e.text, re.I):
                 raise Fatal("حساب Google هذا وصل الحد الأعلى لعدد المشاريع. استعمل حساب Gmail آخر للمدرسة، أو احذف مشروعاً قديماً ما تحتاجه، ثم اضغط ▶ مرة ثانية.", e.text)
             if re.search(r"Tos|terms of service", str(e) + e.text, re.I):
-                raise Fatal("حسابك يحتاج يوافق على شروط Google Cloud مرة وحدة. افتح console.cloud.google.com بنفس الحساب، ووافق على الشروط إذا طلعت، ثم ارجع واضغط ▶ مرة ثانية.", e.text)
+                raise Fatal("حسابك يحتاج يوافق على شروط Google Cloud مرة وحدة. افتح الرابط (ينفتح على نفس حساب المدرسة)، ووافق على الشروط إذا طلعت، ثم ارجع واضغط ▶ مرة ثانية:<br>"
+                    '<a href="%s" target="_blank">console.cloud.google.com</a>' % acct_url("https://console.cloud.google.com/"), e.text)
             raise
     raise ApiError(409, {"error": {"message": "could not pick a free project id"}}, "project")
 
@@ -350,8 +383,8 @@ def s_firebase(st):
                 time.sleep(15)
             elif re.search(r"Tos|terms of service", str(e) + e.text, re.I) or (e.status == 403 and not _svc_off(e) and n >= 3):
                 raise Fatal(
-                    "باقي خطوة وحدة من جوجل: افتح الرابط هذا بنفس حساب المدرسة، وإذا طلعت شروط Firebase أشّر على «I accept» واضغط Continue، ثم ارجع هنا واضغط ▶ مرة ثانية:<br>"
-                    '<a href="https://console.firebase.google.com/?forceCheckTos=true" target="_blank">console.firebase.google.com</a>',
+                    "باقي خطوة وحدة من جوجل: افتح الرابط هذا (ينفتح على نفس حساب المدرسة)، وإذا طلعت شروط Firebase أشّر على «I accept» واضغط Continue، ثم ارجع هنا واضغط ▶ مرة ثانية:<br>"
+                    '<a href="%s" target="_blank">console.firebase.google.com</a>' % acct_url("https://console.firebase.google.com/?forceCheckTos=true"),
                     e.text,
                 )
             elif _svc_off(e):
@@ -749,7 +782,7 @@ def s_register(st):
         if a == "AUTH":
             st["authManual"] = True
             save(st)
-            url = "https://console.firebase.google.com/project/%s/authentication/providers" % st["projectId"]
+            url = acct_url("https://console.firebase.google.com/project/%s/authentication/providers" % st["projectId"])
             raise Fatal(
                 "باقي خطوة وحدة: اضغط الرابط، وإذا طلع <b>Get started</b> اضغطه، واختر <b>Email/Password</b> وفعّل أول خيار <b>Enable</b> واضغط <b>Save</b>. "
                 "بعدها ارجع هنا واضغط ▶ مرة ثانية."
