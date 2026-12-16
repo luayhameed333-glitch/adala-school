@@ -12,7 +12,7 @@ SITE = "https://tkamuledu.com/"
 RULES_SRC = "https://luayhameed333-glitch.github.io/adala-school/setup.html"
 LOCATION = "me-central1"
 STATE = "/content/tk_colab_state.json"
-VER = "c4"
+VER = "c5"
 
 try:
     import requests
@@ -896,6 +896,15 @@ def ask_name(st):
 
 def main():
     st = load()
+    # 16 كانون الأول: لؤي طلب أول ما المدير يضغط ▶ يطلب منه اختيار الحساب مباشرة، قبل أي شي ثاني
+    if _creds[0] is None:
+        show(st, extra='<div style="background:#e8f0fe;color:#174ea6;padding:12px;border-radius:10px;margin-top:10px;font-size:16px">'
+             "<b>اختار حساب Gmail المدرسة</b> من النافذة اللي تطلع هسه، واضغط <b>Allow</b> أو <b>السماح</b>.</div>")
+        try:
+            token()
+        except Fatal as e:
+            show(st, extra=f'<div style="background:#fdecea;color:#7d1f16;padding:12px;border-radius:10px;margin-top:10px">{e.ar}</div>')
+            return
     typed = ask_name(st) if not st.get("code") else ""
     if st.get("code"):
         # مدرسة سابقة خلصت. إذا انكتب اسم مدرسة ثانية، نبدي مدرسة جديدة، وإلا نرجّع شاشة الرقم.
