@@ -3064,4 +3064,360 @@ A.bhKind = k => {
   }
 })();
 
+/* ---------- بوابة المطور: حالة كل مدرسة، قائمة التنظيف، علامة «مؤكدة»، تنبيه الأسماء الغريبة، وتنبيه بالمدارس الجديدة ---------- */
+/* 16 كانون الأول: لؤي طلب يعرف المدرسة الحقيقية من الوحدة اللعب، بدون أي خطوة زايدة على المدراء.
+   - كل مدرسة تنشر بقاعدتها (config/school.st) أرقام بسيطة مرة باليوم لما تنفتح الإدارة: عدد الطلاب والكادر والصفوف ووقت الفتح.
+   - بوابة المطور تقرأ لكل مدرسة: config/school (حقول st و fb فقط) + عدد الصفوف، يعني نحو قراءتين لكل مدرسة، ومحفوظة 10 دقايق.
+   - العلامات («مؤكدة» و«خليها») محفوظة بموبايل المطور فقط، وما تنكتب بأي قاعدة. */
+(function () {
+  var DAY = 864e5;
+  var CDOCS = 'https://firestore.googleapis.com/v1/projects/' + CENTER_CONFIG.projectId + '/databases/(default)/documents/';
+  function lsGet(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function h(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function fv(v) {
+    if (!v) return undefined;
+    if ('stringValue' in v) return v.stringValue;
+    if ('integerValue' in v) return +v.integerValue;
+    if ('doubleValue' in v) return v.doubleValue;
+    if ('booleanValue' in v) return v.booleanValue;
+    if ('timestampValue' in v) return Date.parse(v.timestampValue);
+    if ('nullValue' in v) return null;
+    if ('mapValue' in v) { var o = {}, f = v.mapValue.fields || {}; for (var k in f) o[k] = fv(f[k]); return o; }
+    if ('arrayValue' in v) return (v.arrayValue.values || []).map(fv);
+    return undefined;
+  }
+  function fieldsOf(doc) { var o = {}, f = (doc && doc.fields) || {}; for (var k in f) o[k] = fv(f[k]); return o; }
+  function tfetch(url, opt, ms) {
+    return Promise.race([fetch(url, opt), new Promise(function (_, rej) { setTimeout(function () { rej(new Error('timeout')); }, ms || 15000); })]);
+  }
+  function days(ms) { return Math.max(1, Math.round(ms / DAY)); }
+  function ago(t) {
+    var d = Date.now() - t;
+    if (d < 3600e3) return 'قبل أقل من ساعة';
+    if (d < DAY) return 'قبل ' + Math.round(d / 3600e3) + ' ساعة';
+    return 'قبل ' + days(d) + ' يوم';
+  }
+
+  /* ---- 1) المدرسة تنشر أرقامها البسيطة (مرة باليوم، لما يفتح المدير أو المشرف بوابة الإدارة) ---- */
+  function pubStats() {
+    try {
+      if (typeof DEMO !== 'undefined' && DEMO) return;
+      if (!FB || !FB.db || !FB.fs || !FB.fs.getCountFromServer || !S.me) return;
+      if (S.me.role !== 'admin' && S.me.role !== 'supervisor') return;
+      var k = 'tk_stpub_' + (SCHOOL_CODE || 'x');
+      if (Date.now() - lsGet(k, 0) < 20 * 3600e3) return;
+      lsSet(k, Date.now());
+      var fs = FB.fs, db = FB.db;
+      setTimeout(function () {
+        function cnt(c) { return fs.getCountFromServer(fs.collection(db, c)).then(function (s) { return s.data().count; }); }
+        Promise.all([cnt('students'), cnt('staff'), cnt('classes')]).then(function (r) {
+          return fs.updateDoc(fs.doc(db, 'config', 'school'), { st: { stu: r[0], stf: r[1], cls: r[2], at: Date.now() } });
+        }).catch(function () { lsSet(k, Date.now() - 18 * 3600e3); });
+      }, 6000);
+    } catch (e) {}
+  }
+  if (typeof VIEWS !== 'undefined' && VIEWS.admin) {
+    var _adm = VIEWS.admin;
+    VIEWS.admin = async function () {
+      var r = await _adm.apply(this, arguments);
+      pubStats();
+      return r;
+    };
+  }
+
+  /* ---- السجل المركزي (قراءة عامة خفيفة) ---- */
+  function centralList() {
+    var out = [];
+    function page(tok) {
+      var u = CDOCS + 'schools?key=' + encodeURIComponent(CENTER_CONFIG.apiKey) + '&pageSize=300' +
+        '&mask.fieldPaths=name&mask.fieldPaths=at&mask.fieldPaths=deleted&mask.fieldPaths=cfg.projectId&mask.fieldPaths=cfg.apiKey' +
+        (tok ? '&pageToken=' + encodeURIComponent(tok) : '');
+      return tfetch(u, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('central ' + r.status); return r.json(); }).then(function (j) {
+        (j.documents || []).forEach(function (d) {
+          var f = fieldsOf(d);
+          out.push({ code: d.name.split('/').pop(), name: f.name || '', at: f.at || Date.parse(d.createTime) || 0, deleted: !!f.deleted, cfg: f.cfg || {} });
+        });
+        return j.nextPageToken ? page(j.nextPageToken) : out;
+      });
+    }
+    return page('');
+  }
+
+  /* ---- 2) قراءة حالة مدرسة وحدة (config/school: st و fb فقط + عدد الصفوف) ---- */
+  function probe(s) {
+    var pid = s.cfg && s.cfg.projectId, key = s.cfg && s.cfg.apiKey;
+    if (!pid || !key) return Promise.resolve({ err: 'lock' });
+    var base = 'https://firestore.googleapis.com/v1/projects/' + pid + '/databases/(default)/documents';
+    var q = '?key=' + encodeURIComponent(key);
+    return tfetch(base + '/config/school' + q + '&mask.fieldPaths=st&mask.fieldPaths=fb&mask.fieldPaths=created', { cache: 'no-store' }).then(function (r) {
+      if (r.status === 404) return { noCfg: true };
+      if (r.status === 403) return { err: 'lock' };
+      if (!r.ok) return { err: 'net' };
+      return r.json().then(function (d) {
+        var f = fieldsOf(d), o = { st: f.st || null, fb: f.fb || '', upd: Date.parse(d.updateTime) || 0 };
+        return tfetch(base + ':runAggregationQuery' + q, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ structuredAggregationQuery: { structuredQuery: { from: [{ collectionId: 'classes' }] }, aggregations: [{ alias: 'n', count: {} }] } })
+        }).then(function (r2) { return r2.ok ? r2.json() : null; }).then(function (a) {
+          try { o.cls = +a[0].result.aggregateFields.n.integerValue; } catch (e) { o.cls = null; }
+          return o;
+        }).catch(function () { o.cls = null; return o; });
+      });
+    }).catch(function () { return { err: 'net' }; });
+  }
+
+  /* ---- الشارة: مكتملة / ناقصة / متروكة ---- */
+  function judge(s, p) {
+    var now = Date.now(), age = s.at ? now - s.at : 1e13;
+    if (!p || p.err === 'net') return { k: 'unk', why: 'ما وصلنا لها هسه، جرب تحديث' };
+    if (p.err === 'lock') return { k: 'dead', why: 'قاعدة بياناتها مقفلة وما تنقرأ' };
+    if (p.noCfg) return age > 7 * DAY ? { k: 'dead', why: 'ما كمّل الإعداد من ' + days(age) + ' يوم' } : { k: 'part', why: 'ما كمّل الإعداد بعد' };
+    var st = p.st, seen = Math.max((st && st.at) || 0, p.upd || 0);
+    if (seen && now - seen > 30 * DAY) return { k: 'dead', why: 'ما انفتحت إدارتها من ' + days(now - seen) + ' يوم' };
+    if (!st) {
+      if (!p.cls) return age > 14 * DAY ? { k: 'dead', why: 'بلا صفوف من ' + days(age) + ' يوم' } : { k: 'part', why: 'بلا صفوف بعد' };
+      return { k: 'part', why: 'عدد الطلاب يطلع أول ما تنفتح إدارتها' };
+    }
+    if (!st.stu) return age > 14 * DAY ? { k: 'dead', why: 'بلا طلاب من ' + days(age) + ' يوم' } : { k: 'part', why: 'بلا طلاب بعد' };
+    if (st.cls >= 1 && st.stu >= 20 && st.stf >= 3) return { k: 'ok', why: '' };
+    var m = [];
+    if (!st.cls) m.push('بلا صفوف');
+    if (st.stu < 20) m.push('طلاب قليلين');
+    if (st.stf < 3) m.push('كادر قليل');
+    return { k: 'part', why: m.join('، ') };
+  }
+  function cleanupDue(s, p, j) {
+    var now = Date.now(), age = s.at ? now - s.at : 1e13;
+    if (j.k === 'unk') return false;
+    var seen = p && !p.err && !p.noCfg ? Math.max((p.st && p.st.at) || 0, p.upd || 0) : 0;
+    if (seen && now - seen >= 30 * DAY) return true;
+    if (age < 30 * DAY) return false;
+    if (!p || p.err === 'lock' || p.noCfg) return true;
+    return p.st ? !p.st.stu : !p.cls;
+  }
+
+  /* ---- 4) اسم ما بيه نوع مدرسة ---- */
+  function norm(t) {
+    return String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+  }
+  var TYPE_WORDS = ['ثانوي', 'اعدادي', 'متوسط', 'ابتدا', 'مدرس', 'روضه', 'رياض', 'معهد', 'مجمع', 'كليه', 'اكاديمي'];
+  function nameOk(n) { var t = norm(n); return TYPE_WORDS.some(function (w) { return t.indexOf(w) >= 0; }); }
+
+  /* ---- علامات المطور (بهذا الموبايل فقط) ---- */
+  function oks() { return lsGet('tk_dev_ok', {}); }
+  function keeps() { return lsGet('tk_dev_keep', {}); }
+
+  var CACHE_K = 'tk_dev_probe_v1';
+  var cur = { rows: [], filt: 'all' };
+
+  function badge(j) {
+    if (j.k === 'ok') return '<span class="tag ok">مكتملة</span>';
+    if (j.k === 'dead') return '<span class="tag bad">متروكة</span>';
+    if (j.k === 'unk') return '<span class="tag">غير معروفة</span>';
+    return '<span class="tag warn">ناقصة</span>';
+  }
+
+  function rowExtra(r) {
+    var ok = r.code === '1' || !!oks()[r.code];
+    var bits = [badge(r.j)];
+    if (ok) bits.push('<span class="tag ok">✓ مؤكدة</span>');
+    if (!ok && !nameOk(r.name)) bits.push('<span class="tag warn" style="background:#fff3b0;color:#8a6d00">⚠ اسم غريب</span>');
+    if (r.isNew) bits.push('<span class="tag pri">جديدة</span>');
+    var p = r.p || {}, st = p.st, line = [];
+    if (st) {
+      line.push('طلاب ' + (st.stu || 0), 'كادر ' + (st.stf || 0), 'صفوف ' + (st.cls || 0));
+    } else if (p.cls != null) {
+      line.push('صفوف ' + p.cls);
+    }
+    var seen = Math.max((st && st.at) || 0, p.upd || 0);
+    if (seen) line.push('آخر نشاط للإدارة ' + ago(seen));
+    var html = '<div class="dvx" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:5px">' + bits.join('') + '</div>';
+    if (r.j.why) html += '<small class="dvx" style="color:var(--mut)">' + h(r.j.why) + '</small>';
+    if (line.length) html += '<small class="dvx">' + h(line.join(' · ')) + '</small>';
+    if (p.fb && /^https?:\/\//.test(p.fb)) html += '<small class="dvx"><a href="' + h(p.fb) + '" target="_blank" rel="noopener">صفحة المدرسة</a></small>';
+    return html;
+  }
+
+  function okBtn(code) {
+    if (code === '1') return '';
+    var ok = !!oks()[code];
+    return '<button class="btn sm dvx' + (ok ? ' ok' : '') + '" onclick="A.devMark(\'' + h(code) + '\')" title="مؤكدة">' +
+      (ok ? '✓' : 'أكّد') + '</button>';
+  }
+
+  function filters() {
+    var n = { all: 0, ok: 0, no: 0, good: 0, part: 0, dead: 0 }, o = oks();
+    cur.rows.forEach(function (r) {
+      n.all++;
+      if (r.code === '1' || o[r.code]) n.ok++; else n.no++;
+      if (r.j.k === 'ok') n.good++; else if (r.j.k === 'dead') n.dead++; else n.part++;
+    });
+    var L = [['all', 'الكل', n.all], ['ok', 'مؤكدة', n.ok], ['no', 'غير مؤكدة', n.no], ['good', 'مكتملة', n.good], ['part', 'ناقصة', n.part], ['dead', 'متروكة', n.dead]];
+    return '<div class="chips dvx" id="dvFl" style="margin-bottom:8px">' + L.map(function (x) {
+      return '<button class="chip' + (cur.filt === x[0] ? ' on' : '') + '" onclick="A.devFilt(\'' + x[0] + '\')">' + x[1] + ' <small>' + x[2] + '</small></button>';
+    }).join('') + '</div>';
+  }
+
+  function applyFilter() {
+    var o = oks();
+    cur.rows.forEach(function (r) {
+      if (!r.el) return;
+      var ok = r.code === '1' || !!o[r.code], f = cur.filt, show = true;
+      if (f === 'ok') show = ok; else if (f === 'no') show = !ok;
+      else if (f === 'good') show = r.j.k === 'ok'; else if (f === 'dead') show = r.j.k === 'dead';
+      else if (f === 'part') show = r.j.k !== 'ok' && r.j.k !== 'dead';
+      r.el.style.display = show ? '' : 'none';
+    });
+  }
+
+  function cleanupHTML() {
+    var o = oks(), kp = keeps();
+    var list = cur.rows.filter(function (r) { return r.code !== '1' && !o[r.code] && !kp[r.code] && cleanupDue(r.s, r.p, r.j); });
+    var body = list.length ? list.map(function (r) {
+      return '<div class="li"><span class="num">' + h(r.code) + '</span><div class="t"><b>' + h(r.name) + '</b><small>' + h(r.j.why || '') + '</small></div>' +
+        '<div class="btns" style="flex:none;gap:4px"><button class="btn sm danger" onclick="A.devDel(\'' + h(r.code) + '\')">احذف</button>' +
+        '<button class="btn sm" onclick="A.devKeep(\'' + h(r.code) + '\')">خليها</button></div></div>';
+    }).join('') : '<p class="muted small" style="margin:8px 0">ماكو مدارس فارغة أو متروكة من شهر. أي مدرسة تبقى فارغة شهر تطلع هنا.</p>';
+    return '<div class="sec-t dvx" id="dvClT">قائمة التنظيف (فارغة أو متروكة من شهر)</div><div class="card dvx" id="dvCl" style="padding:4px 12px">' + body + '</div>';
+  }
+
+  function notifHTML() {
+    var has = typeof Notification !== 'undefined';
+    var on = has && Notification.permission === 'granted' && lsGet('tk_dev_watch', 0);
+    if (on) return '<p class="hint dvx" id="dvNt" style="margin:4px 0 8px">🔔 تنبيه المدارس الجديدة شغال على هذا الموبايل. <a href="#" onclick="A.devWatch(0);return false">إيقاف</a></p>';
+    if (!has) return '';
+    return '<button class="btn block dvx" id="dvNt" style="margin-bottom:8px" onclick="A.devWatch(1)">🔔 نبّهني على هذا الموبايل كل ما تنسوي مدرسة جديدة</button>';
+  }
+
+  function paint() {
+    var box = document.getElementById('dvS');
+    if (!box) return;
+    var card = box.querySelector('.card[style*="padding:4px 12px"]');
+    if (!card) return;
+    box.querySelectorAll('.dvx').forEach(function (e) { e.remove(); });
+    var lis = card.querySelectorAll(':scope > .li');
+    var byCode = {};
+    cur.rows.forEach(function (r) { byCode[r.code] = r; r.el = null; });
+    lis.forEach(function (li) {
+      var n = li.querySelector('.num'), code = n ? n.textContent.trim() : '', r = byCode[code];
+      if (!r) return;
+      r.el = li;
+      var t = li.querySelector('.t'); if (t) t.insertAdjacentHTML('beforeend', rowExtra(r));
+      var b = li.querySelector('.btns'); if (b) b.insertAdjacentHTML('afterbegin', okBtn(code));
+    });
+    cur.rows = cur.rows.filter(function (r) { return !!r.el; });
+    card.insertAdjacentHTML('beforebegin', notifHTML() + filters());
+    card.insertAdjacentHTML('afterend', cleanupHTML() +
+      '<p class="hint dvx" style="margin:6px 0 0">مكتملة: 20 طالب و3 من الكادر وصف واحد على الأقل. متروكة: بلا طلاب أسبوعين، أو ما كمّلت الإعداد أسبوع، أو ما انفتحت إدارتها شهر. ' +
+      '<a href="#" onclick="A.devStatusRefresh();return false">تحديث الحالة</a></p>');
+    applyFilter();
+  }
+
+  async function enhance(force) {
+    var box = document.getElementById('dvS');
+    if (!box) return;
+    var data = null, c = null;
+    try { c = JSON.parse(sessionStorage.getItem(CACHE_K) || 'null'); } catch (e) {}
+    if (!force && c && Date.now() - c.t < 10 * 60e3) data = c.d;
+    if (!data) {
+      var list = (await centralList()).filter(function (s) { return !s.deleted; });
+      list.unshift({ code: '1', name: 'ثانوية العدالة للبنين', at: 0, cfg: SCHOOLS.adala || {} });
+      var ps = await Promise.all(list.map(function (s) { return probe(s); }));
+      data = list.map(function (s, i) { return { s: s, p: ps[i] }; });
+      try { sessionStorage.setItem(CACHE_K, JSON.stringify({ t: Date.now(), d: data })); } catch (e) {}
+    }
+    var seenP = lsGet('tk_dev_seenp', null), codes = data.map(function (x) { return x.s.code; });
+    cur.rows = data.map(function (x) {
+      return { code: x.s.code, name: x.s.name, s: x.s, p: x.p, j: judge(x.s, x.p), isNew: !!seenP && seenP.indexOf(x.s.code) < 0 };
+    });
+    paint();
+    var all = (seenP || []).concat(codes.filter(function (k) { return !seenP || seenP.indexOf(k) < 0; }));
+    lsSet('tk_dev_seenp', all);
+    // المطور شاف القائمة: هاي المدارس ما يجيه عنها تنبيه
+    var sn = lsGet('tk_dev_seenn', []);
+    codes.forEach(function (k) { if (sn.indexOf(k) < 0) sn.push(k); });
+    lsSet('tk_dev_seenn', sn);
+  }
+
+  if (typeof A !== 'undefined' && A.devPanel) {
+    var _dp = A.devPanel;
+    A.devPanel = async function () {
+      var r = await _dp.apply(this, arguments);
+      try { await enhance(false); } catch (e) {}
+      return r;
+    };
+    A.devStatusRefresh = function () { enhance(true).catch(function () { toast('تعذّر تحديث الحالة', 'bad'); }); };
+    A.devFilt = function (f) {
+      cur.filt = f;
+      document.querySelectorAll('#dvFl .chip').forEach(function (b) { b.classList.remove('on'); });
+      var b = [].slice.call(document.querySelectorAll('#dvFl .chip')).find(function (x) { return (x.getAttribute('onclick') || '').indexOf("'" + f + "'") >= 0; });
+      if (b) b.classList.add('on');
+      applyFilter();
+    };
+    A.devMark = function (code) {
+      var o = oks();
+      if (o[code]) delete o[code]; else o[code] = Date.now();
+      lsSet('tk_dev_ok', o);
+      toast(o[code] ? 'تأشّرت مدرسة ' + code + ' مؤكدة' : 'انشالت علامة مؤكدة من مدرسة ' + code, 'ok');
+      paint();
+    };
+    A.devKeep = function (code) {
+      var k = keeps(); k[code] = Date.now(); lsSet('tk_dev_keep', k);
+      toast('خليناها، وما تطلع بقائمة التنظيف بعد', 'ok');
+      paint();
+    };
+    A.devWatch = function (on) {
+      if (!on) { lsSet('tk_dev_watch', 0); toast('توقف تنبيه المدارس الجديدة على هذا الموبايل', 'ok'); paint(); return; }
+      if (typeof Notification === 'undefined') return toast('هذا المتصفح ما يدعم التنبيهات', 'bad');
+      Promise.resolve(Notification.permission === 'granted' ? 'granted' : Notification.requestPermission()).then(function (p) {
+        if (p !== 'granted') return toast('لازم تسمح بالإشعارات للتطبيق من إعدادات الموبايل', 'bad');
+        lsSet('tk_dev_watch', 1);
+        toast('تمام، يوصلك تنبيه كل ما تنسوي مدرسة جديدة', 'ok');
+        paint();
+      });
+    };
+  }
+
+  /* ---- 1) تنبيه المطور بالمدارس الجديدة: يفحص السجل المركزي لما ينفتح التطبيق، وكل 10 دقايق وهو مفتوح ---- */
+  function showNote(fresh) {
+    var title = fresh.length > 1 ? fresh.length + ' مدارس جديدة على منصة تكامل' : 'مدرسة جديدة على منصة تكامل';
+    var body = fresh.slice(0, 5).map(function (s) { return 'رقم ' + s.code + ': ' + s.name; }).join('\n');
+    var opt = { body: body, icon: 'icon-192.png', dir: 'rtl', lang: 'ar', tag: 'tk-dev-new', renotify: true, data: { url: './?devnew=1' } };
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.ready.then(function (r) { return r.showNotification(title, opt); }).catch(function () { try { new Notification(title, opt); } catch (e) {} });
+      } else { new Notification(title, opt); }
+    } catch (e) {}
+    try { toast(title + ': ' + fresh.map(function (s) { return s.name; }).join('، '), 'ok'); } catch (e) {}
+  }
+  function watchCheck() {
+    try {
+      if (!lsGet('tk_dev_watch', 0) || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      if (document.visibilityState === 'hidden') return;
+      if (Date.now() - lsGet('tk_dev_wt', 0) < 9 * 60e3) return;
+      lsSet('tk_dev_wt', Date.now());
+      centralList().then(function (list) {
+        var seen = lsGet('tk_dev_seenn', null);
+        var live = list.filter(function (s) { return !s.deleted; });
+        if (!seen) { lsSet('tk_dev_seenn', list.map(function (s) { return s.code; })); return; }
+        var fresh = live.filter(function (s) { return seen.indexOf(s.code) < 0; });
+        if (!fresh.length) return;
+        lsSet('tk_dev_seenn', seen.concat(fresh.map(function (s) { return s.code; })));
+        showNote(fresh);
+      }).catch(function () { lsSet('tk_dev_wt', 0); });
+    } catch (e) {}
+  }
+  setTimeout(watchCheck, 8000);
+  setInterval(watchCheck, 10 * 60e3);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') setTimeout(watchCheck, 1500); });
+  // الضغط على التنبيه يفتح بوابة المطور مباشرة
+  try {
+    if (new URLSearchParams(location.search).get('devnew') === '1') {
+      try { var u = new URL(location.href); u.searchParams.delete('devnew'); u.searchParams.delete('nf'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) {}
+      setTimeout(function () { try { A.devGate(); } catch (e) {} }, 2500);
+    }
+  } catch (e) {}
+})();
+
 boot(); </script> </body> </html> 
