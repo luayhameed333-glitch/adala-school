@@ -3004,4 +3004,64 @@ A.bhKind = k => {
   }
 })();
 
+/* ---------- النوافذ المنبثقة وزر الرجوع: تبديل نافذة بنافذة ثانية (مثل الإعدادات ← بوابة المطور ← لوحة المطور) يصير بمكانه بدون رجوع بالسجل،
+   ونافذة أو شاشة تنفتح مباشرة بعد غلق نافذة تنتظر رجوع السجل يخلص قبل ما تضيف خطوتها. كان history.back() يتأخر ويرجع خطوتين،
+   فمرات يطلع المستخدم من الصفحة للواجهة الرئيسية ويضيع دخول بوابة المطور ---------- */
+(function(){
+  if (typeof openModal !== 'function' || typeof hideModal !== 'function' || typeof MODAL !== 'object') return;
+  var q = [], t = 0;
+  function flush(){
+    clearTimeout(t); t = 0;
+    var list = q; q = [];
+    list.forEach(function(s){ if (s.m && !MODAL.open) return; history.pushState(s.st, ''); });
+  }
+  function arm(){ clearTimeout(t); t = setTimeout(function(){ if (ignorePop > 0) ignorePop = 0; flush(); }, 3000); }
+  function waiting(){ return ignorePop > 0 || q.length > 0; }
+  function capture(fn, self, args){
+    var hp = history.pushState, st = null, got = false, r;
+    history.pushState = function(s){ st = s; got = true; };
+    try { r = fn.apply(self, args); } finally { history.pushState = hp; }
+    return { r: r, st: st, got: got };
+  }
+  window.addEventListener('popstate', function(){
+    if (ignorePop === 1 && q.length) setTimeout(flush, 0);
+  }, true);
+
+  var _open = openModal;
+  openModal = function(){
+    var had = MODAL.open;
+    if (had) hideModal();
+    if (!had && !waiting()) return _open.apply(this, arguments);
+    var c = capture(_open, this, arguments);
+    if (!had && c.got) { q.push({ m: 1, st: c.st }); arm(); }
+    return c.r;
+  };
+  A.closeModal = function(){
+    if (!MODAL.open) return;
+    for (var i = q.length - 1; i >= 0; i--) if (q[i].m) { q.splice(i, 1); hideModal(); if (!q.length && !ignorePop) { clearTimeout(t); t = 0; } return; }
+    ignorePop++; history.back(); arm();
+    hideModal();
+  };
+  if (typeof go === 'function') {
+    var _go = go;
+    go = function(){
+      if (!waiting()) return _go.apply(this, arguments);
+      var c = capture(_go, this, arguments);
+      if (c.got) { q.push({ m: 0, st: c.st }); arm(); }
+      return c.r;
+    };
+  }
+  if (typeof A.devTry === 'function') {
+    var _dt = A.devTry, run = false;
+    A.devTry = function(){
+      if (run) return;
+      run = true;
+      var p;
+      try { p = _dt.apply(this, arguments); } catch (e) { run = false; throw e; }
+      Promise.resolve(p).then(function(){ run = false; }, function(){ run = false; });
+      return p;
+    };
+  }
+})();
+
 boot(); </script> </body> </html> 
