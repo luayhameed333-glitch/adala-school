@@ -72,6 +72,13 @@ service cloud.firestore {
         && request.resource.data.scopes is list && request.resource.data.scopes.size() <= 30;
       allow read, delete: if false;
     }
+    // مذكرة المدرس: خاصة بصاحبها فقط، لا يقرؤها أحد غيره
+    match /planner/{uid} {
+      allow get, delete: if staff() && request.auth.uid == uid;
+      allow create, update: if staff() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['items', 'at'])
+        && request.resource.data.items is list && request.resource.data.items.size() <= 300;
+    }
     // روابط ومعلومات المشروع: للإدارة (admin) فقط قراءةً وكتابةً
     match /private/{id} { allow read, write: if isAdmin(); }
   }

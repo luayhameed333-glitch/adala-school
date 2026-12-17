@@ -4952,4 +4952,315 @@ A.bhKind = k => {
     addVid(); return r;
   };
 })();
+/* ===== مذكرتي: مواعيد الامتحانات وتحضير الدروس للمدرس، داخل أيقونة «جدولي ومذكرتي» =====
+   - تبويب ثالث «مذكرتي» بجانب «الدروس» و«الامتحانات».
+   - الحفظ: نسخة على الهاتف دائماً، ونسخة في قاعدة بيانات المدرسة بمسار planner/{uid} (خاصة بالمدرس) إذا سمحت قواعد الحماية،
+     وإلا تبقى على الهاتف فقط. قراءة واحدة عند فتح المذكرة (مرة بالجلسة).
+   - التذكير: بطاقة بالواجهة الرئيسية لمواعيد اليوم وغداً، وإشعار على الهاتف عبر المزامنة الدورية إذا سمح النظام. */
+(function () {
+  try { var tt = TEACHER_TILES.find(function (r) { return r[0] === 'mytable'; }); if (tt) tt[2] = 'جدولي ومذكرتي'; } catch (e) {}
+  try { CAL_T.push(['tkpx', 'امتحاني', 'tkp tc-purple'], ['tkpl', 'درسي', 'tkp tc-teal']); } catch (e) {}
+  try {
+    var st = document.createElement('style'); st.id = 'tkPlanCss';
+    st.textContent = '.tag.tkp{background:var(--tb);color:var(--tf)}'
+      + '.tkp-add{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}'
+      + '.tkp-add .btn{justify-content:center}'
+      + '.tkp-done b{text-decoration:line-through;opacity:.7}'
+      + '.tkp-st{font-size:12.5px;color:var(--mut);margin:8px 2px 0;line-height:1.7}';
+    document.head.appendChild(st);
+  } catch (e) {}
+
+  var MAX = 300, DAY = 864e5;
+  var val = function (id) { var e = document.getElementById(id); return e ? String(e.value || '').trim() : ''; };
+  var uidOf = function () { return (S.me && S.me.uid) || ''; };
+  var key = function () { return 'tk_plan_' + SCHOOL_CODE + '_' + uidOf(); };
+  var cKey = function () { return 'tk_plan_cl_' + SCHOOL_CODE; };
+  var isoOff = function (n) { var d = new Date(Date.now() + n * DAY); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  function local() { var v = LS.get(key(), null); return v && Array.isArray(v.items) ? v : { items: [], at: 0, dirty: 0 }; }
+  function live(v) { return (v || local()).items.filter(function (i) { return !i.del; }); }
+  function trim(items) {
+    var old = isoOff(-120), cut = Date.now() - 45 * DAY;
+    items = items.filter(function (i) { return i.del ? (i.u || 0) > cut : (i.d >= old || !i.done); });
+    if (items.length > MAX) items = items.sort(function (a, b) { return (b.u || 0) - (a.u || 0); }).slice(0, MAX);
+    return items;
+  }
+  function saveLocal(v) { v.items = trim(v.items); LS.set(key(), v); toSW(v); }
+  function merge(a, b) {
+    var m = {};
+    (a || []).concat(b || []).forEach(function (i) { if (!i || !i.id) return; var o = m[i.id]; if (!o || (i.u || 0) > (o.u || 0)) m[i.id] = i; });
+    return Object.keys(m).map(function (k) { return m[k]; });
+  }
+  var sig = function (items) { return JSON.stringify(items.slice().sort(function (a, b) { return a.id < b.id ? -1 : 1; })); };
+  var denied = function (e) { return /permission|insufficient/i.test(String((e && (e.code || e.message)) || e)); };
+  var timeout = function (p, ms) { return Promise.race([p, new Promise(function (_, r) { setTimeout(function () { r(new Error('timeout')); }, ms); })]); };
+  function cloudState() { var c = LS.get(cKey(), null); if (!c) return ''; if (c.s === 'no') return c.at > Date.now() - DAY ? 'no' : ''; return c.s || ''; }
+  async function cGet() {
+    if (DEMO) return await DB.get('planner', uidOf());
+    var d = await FB.fs.getDocFromServer(FB.fs.doc(FB.db, 'planner', uidOf()));
+    return d.exists() ? d.data() : null;
+  }
+  async function cSet(items, at) {
+    var data = { items: items, at: at };
+    if (DEMO) return await DB.set('planner', uidOf(), data);
+    await FB.fs.setDoc(FB.fs.doc(FB.db, 'planner', uidOf()), data);
+  }
+  async function push() {
+    if (!uidOf() || cloudState() === 'no') return;
+    var v = local();
+    try { await timeout(cSet(v.items, v.at || Date.now()), 12000); var n = local(); if (n.at === v.at) { n.dirty = 0; saveLocal(n); } LS.set(cKey(), { s: 'ok', at: Date.now() }); }
+    catch (e) { if (denied(e)) LS.set(cKey(), { s: 'no', at: Date.now() }); }
+  }
+  var pulled = {};
+  async function pull() {
+    if (!uidOf()) return '';
+    if (cloudState() === 'no') return 'no';
+    if (pulled[key()]) return 'ok';
+    if (!DEMO && !navigator.onLine) return 'off';
+    try {
+      var r = await timeout(cGet(), 9000);
+      LS.set(cKey(), { s: 'ok', at: Date.now() }); pulled[key()] = 1;
+      var l = local(), ri = (r && Array.isArray(r.items)) ? r.items : [], m = merge(l.items, ri);
+      var changed = sig(m) !== sig(l.items);
+      if (changed) saveLocal({ items: m, at: Math.max(l.at || 0, (r && r.at) || 0), dirty: l.dirty });
+      if (sig(m) !== sig(ri)) { var n = local(); n.at = Date.now(); n.dirty = 1; saveLocal(n); await push(); }
+      return changed ? 'changed' : 'ok';
+    } catch (e) {
+      if (denied(e)) { LS.set(cKey(), { s: 'no', at: Date.now() }); return 'no'; }
+      return 'off';
+    }
+  }
+  function commit(fn) {
+    var v = local(); fn(v); v.at = Date.now(); v.dirty = 1; saveLocal(v);
+    push();
+  }
+
+  /* --- نسخة صغيرة لخدمة الخلفية (التذكير على الهاتف) --- */
+  function toSW(v) {
+    try {
+      if (!('caches' in window)) return;
+      var t0 = isoOff(0);
+      var items = (v || local()).items.filter(function (i) { return !i.del && !i.done && i.d >= t0; })
+        .sort(function (a, b) { return a.d.localeCompare(b.d); }).slice(0, 40)
+        .map(function (i) { return { id: i.id, d: i.d, title: titleOf(i), body: whereOf(i) + (i.n ? ' · ' + i.n : '') }; });
+      var url = new URL('__tk_plan.json', document.baseURI).href, s = JSON.stringify(items);
+      if (LS.get('tk_plan_swsig', '') === s) return;
+      caches.open('tk-plan').then(function (c) {
+        return c.match(url).then(function (r) { return r ? r.json() : {}; }).catch(function () { return {}; }).then(function (o) {
+          return c.put(url, new Response(JSON.stringify({ items: items, sent: (o && o.sent) || {} }), { headers: { 'content-type': 'application/json' } }));
+        });
+      }).then(function () { LS.set('tk_plan_swsig', s); }).catch(function () {});
+      regSync();
+    } catch (e) {}
+  }
+  function regSync() {
+    try {
+      if (!('serviceWorker' in navigator) || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      navigator.serviceWorker.ready.then(function (r) {
+        if (!r.periodicSync) return;
+        return navigator.permissions.query({ name: 'periodic-background-sync' }).then(function (p) {
+          if (p.state === 'granted') return r.periodicSync.register('tk-plan', { minInterval: 4 * 3600e3 });
+        });
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  /* --- العرض --- */
+  var KIND = { exam: 'موعد امتحان', lesson: 'تحضير درس' };
+  function whereOf(i) { return clsName(i.cls) + ' / ' + i.sec + (i.subj ? ' · ' + i.subj : ''); }
+  function titleOf(i) { return i.k === 'exam' ? (i.t || 'امتحان') : ('درس: ' + (i.t || '')); }
+  function whenTag(d) {
+    var t0 = isoOff(0), t1 = isoOff(1);
+    return d === t0 ? '<span class="tag bad">اليوم</span>' : d === t1 ? '<span class="tag warn">غداً</span>' : '';
+  }
+  function row(i) {
+    var past = i.d < isoOff(0), u = new Date(i.d + 'T12:00');
+    return '<div class="li' + (i.done ? ' tkp-done' : '') + '" style="' + (past || i.done ? 'opacity:.6' : '') + '">'
+      + '<span class="num" style="flex-direction:column;line-height:1.1;min-width:46px"><b style="font-size:1.15em">' + u.getDate() + '</b><small style="font-size:.7em">' + esc(dayName(i.d)) + '</small></span>'
+      + '<div class="t"><b style="font-weight:600">' + esc(i.k === 'exam' ? (i.t || 'امتحان') : (i.t || '')) + ' ' + whenTag(i.d) + '</b>'
+      + '<small><span class="tag tkp ' + (i.k === 'exam' ? 'tc-purple' : 'tc-teal') + '">' + (i.k === 'exam' ? 'امتحان' : 'تحضير درس') + '</span> ' + esc(whereOf(i)) + '</small>'
+      + (i.n ? '<small class="muted" style="white-space:pre-wrap">' + esc(i.n) + '</small>' : '')
+      + '</div>'
+      + (i.k === 'lesson' ? '<button class="ib" style="' + (i.done ? 'color:var(--ok)' : '') + '" onclick="A.plDone(\'' + i.id + '\')" aria-label="' + (i.done ? 'إلغاء علامة تم' : 'تم تدريسه') + '">' + icon('check', 'sm') + '</button>' : '')
+      + '<button class="ib" onclick="A.plEdit(\'' + i.id + '\')" aria-label="تعديل">' + icon('edit', 'sm') + '</button>'
+      + '</div>';
+  }
+  function group(list) {
+    var h = {};
+    list.forEach(function (i) { (h[i.d.slice(0, 7)] = h[i.d.slice(0, 7)] || []).push(i); });
+    return Object.keys(h).map(function (m) {
+      return '<div class="sec-t">' + esc(ymName(m)) + '</div><div class="card" style="padding:4px 14px">' + h[m].map(row).join('') + '</div>';
+    }).join('');
+  }
+  function remHTML() {
+    var n = typeof Notification === 'undefined' ? 'x' : Notification.permission;
+    if (n === 'default' && !DEMO) return '<button class="btn sm" id="plNb" style="margin-top:6px" onclick="A.plNotif()">' + icon('bell', 'sm') + 'تفعيل التذكير على الهاتف</button>';
+    if (n === 'granted') return 'التذكير: يظهر في الواجهة الرئيسية قبل الموعد بيوم، ويصلك إشعار على الهاتف متى سمح نظام الهاتف بذلك.';
+    return 'التذكير: يظهر في الواجهة الرئيسية للتطبيق قبل الموعد بيوم.';
+  }
+  function stHTML(cs) {
+    var where = DEMO || cs === 'ok' ? 'تُحفظ مذكرتك في حسابك، فتبقى إذا غيّرت هاتفك، ولا يطّلع عليها أحد غيرك.'
+      : cs === 'no' ? 'تُحفظ مذكرتك على هذا الهاتف، ولا يطّلع عليها أحد غيرك.'
+      : 'تُحفظ مذكرتك على هذا الهاتف، وتُرفع إلى حسابك عند توفر الإنترنت.';
+    return '<p class="tkp-st">' + icon('shield', 'sm') + ' ' + where + '<br>' + remHTML() + '</p>';
+  }
+  function planHTML(cs) {
+    var f = S.plF || 'all', all = live(), t0 = isoOff(0);
+    var list = all.filter(function (i) { return f === 'all' || i.k === f; });
+    var up = list.filter(function (i) { return i.d >= t0 && !i.done; }).sort(function (a, b) { return a.d.localeCompare(b.d) || (a.k === 'exam' ? -1 : 1); });
+    var old = list.filter(function (i) { return i.d < t0 || i.done; }).sort(function (a, b) { return b.d.localeCompare(a.d); });
+    var cnt = function (k) { return all.filter(function (i) { return (k === 'all' || i.k === k) && i.d >= t0 && !i.done; }).length; };
+    return '<div class="tkp-add"><button class="btn pri" onclick="A.plAdd(\'exam\')">' + icon('plus', 'sm') + 'موعد امتحان</button>'
+      + '<button class="btn" onclick="A.plAdd(\'lesson\')">' + icon('plus', 'sm') + 'تحضير درس</button></div>'
+      + '<div class="chips" style="margin-bottom:6px">' + [['all', 'الكل'], ['exam', 'الامتحانات'], ['lesson', 'الدروس']].map(function (x) {
+          return '<button class="chip ' + (f === x[0] ? 'on' : '') + '" onclick="S.plF=\'' + x[0] + '\';refresh()">' + x[1] + ' <small>' + cnt(x[0]) + '</small></button>';
+        }).join('') + '</div>'
+      + (up.length ? group(up) : emptyHTML(all.length ? 'لا توجد مواعيد قادمة' : 'مذكرتك فارغة. أضف مواعيد امتحاناتك الشهرية ودروسك القادمة، ليصلك تذكير بها قبل موعدها بيوم.', 'calendar'))
+      + (old.length ? '<details class="card" style="padding:10px 14px"><summary style="cursor:pointer;font-weight:700">السابقة والمنجزة (' + old.length + ')</summary>' + old.map(row).join('') + '</details>' : '')
+      + stHTML(cs);
+  }
+  function segHTML() {
+    var b = function (k, ic, t) { return '<button class="' + (S.myTab === k ? 'on' : '') + '"' + (k === 'plan' ? ' data-tkp="1"' : '') + ' onclick="S.myTab=\'' + k + '\';refresh()">' + icon(ic, 'sm') + t + '</button>'; };
+    return '<div class="seg" style="margin-bottom:12px">' + b('week', 'calendar', 'الدروس') + b('exam', 'grade', 'الامتحانات') + b('plan', 'book', 'مذكرتي') + '</div>';
+  }
+  async function planView(c) {
+    var draw = function (cs) { if (document.body.contains(c) && S.myTab === 'plan') c.innerHTML = segHTML() + planHTML(cs); };
+    draw(cloudState());
+    var r = await pull();
+    draw(r === 'changed' ? 'ok' : r);
+  }
+  var _mt = TCH.mytable;
+  TCH.mytable = async function (c) {
+    S.myTab = S.myTab || 'week';
+    if (S.myTab === 'plan') return planView(c);
+    await _mt(c);
+    var seg = c.querySelector('.seg');
+    if (seg && !seg.querySelector('[data-tkp]')) seg.insertAdjacentHTML('beforeend', '<button data-tkp="1" onclick="S.myTab=\'plan\';refresh()">' + icon('book', 'sm') + 'مذكرتي</button>');
+  };
+  A.plOpen = function () { S.myTab = 'plan'; A.tch('mytable'); };
+
+  /* --- الإضافة والتعديل --- */
+  function subjList() {
+    var s = [];
+    combos().forEach(function (c) { (c.subjs || []).forEach(function (x) { if (s.indexOf(x) < 0) s.push(x); }); });
+    return s;
+  }
+  function wList(subj) {
+    return combos().filter(function (c) { return !subj || !(c.subjs || []).length || (c.subjs || []).indexOf(subj) >= 0; })
+      .map(function (c) { return { v: c.cls + '|' + c.sec, t: clsName(c.cls) + ' / ' + c.sec }; });
+  }
+  function chipsHTML() {
+    var F = S.plEd;
+    return wList(F.subj).map(function (w) {
+      return '<button type="button" class="chip ' + (F.w.indexOf(w.v) >= 0 ? 'on' : '') + '" onclick="A.plW(\'' + esc(w.v).replace(/'/g, '&#39;') + '\')">' + esc(w.t) + '</button>';
+    }).join('') || '<small class="muted">لا توجد شعب لهذه المادة</small>';
+  }
+  function formHTML() {
+    var F = S.plEd, ex = F.k === 'exam', subs = subjList();
+    return '<label class="f"><span>المادة</span><select class="in" id="plS" onchange="A.plSubj(this.value)">'
+      + subs.map(function (x) { return '<option' + (x === F.subj ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></label>'
+      + '<div class="sec-t" style="margin:10px 0 4px">' + (F.id ? 'الشعبة' : 'الشعبة (يمكن اختيار أكثر من شعبة)') + '</div><div class="chips" id="plWs">' + chipsHTML() + '</div>'
+      + '<label class="f" style="margin-top:10px"><span>التاريخ</span><input type="date" class="in" id="plD" value="' + esc(F.d) + '"></label>'
+      + '<label class="f"><span>' + (ex ? 'اسم الامتحان' : 'عنوان الدرس القادم') + '</span><input class="in" id="plT" maxlength="80" value="' + esc(F.t) + '" placeholder="' + (ex ? 'مثلاً: امتحان الشهر الأول' : 'مثلاً: قوانين نيوتن للحركة') + '"></label>'
+      + (ex ? '<div class="chips" style="margin:-4px 0 8px">' + ['امتحان شهري', 'امتحان قصير', 'امتحان الشهر الأول', 'امتحان الشهر الثاني'].map(function (x) {
+          return '<button type="button" class="chip" onclick="document.getElementById(\'plT\').value=\'' + x + '\'">' + x + '</button>'; }).join('') + '</div>' : '')
+      + '<label class="f"><span>ملاحظة (اختيارية)</span><textarea class="in" id="plN" rows="2" maxlength="300" placeholder="' + (ex ? 'مثلاً: الفصل الثالث من صفحة 40 إلى 55' : 'مثلاً: تحضير وسائل الإيضاح، أو واجب بيتي') + '">' + esc(F.n) + '</textarea></label>'
+      + '<div class="btns" style="margin-top:8px"><button class="btn pri grow" id="plSave" onclick="A.plSave()">' + icon('save', 'sm') + 'حفظ</button>'
+      + (F.id ? '<button class="btn" style="color:var(--bad)" onclick="A.plDel(\'' + F.id + '\')">' + icon('trash', 'sm') + 'حذف</button>' : '') + '</div>';
+  }
+  function openForm() { openModal((S.plEd.id ? 'تعديل ' : '') + KIND[S.plEd.k], formHTML()); }
+  A.plAdd = function (k) {
+    if (!combos().length) return toast('لا توجد شعب مسندة إليك بعد', 'bad');
+    var subs = subjList(), last = LS.get('tk_plan_last', {}) || {};
+    var subj = subs.indexOf(last.subj) >= 0 ? last.subj : (subs[0] || '');
+    S.plEd = { k: k, subj: subj, w: [], d: isoOff(1), t: k === 'exam' ? 'امتحان شهري' : '', n: '' };
+    var ws = wList(subj); if (ws.length === 1) S.plEd.w = [ws[0].v];
+    openForm();
+  };
+  A.plEdit = function (id) {
+    var i = live().find(function (x) { return x.id === id; }); if (!i) return;
+    S.plEd = { id: i.id, k: i.k, subj: i.subj || '', w: [i.cls + '|' + i.sec], d: i.d, t: i.t || '', n: i.n || '' };
+    openForm();
+  };
+  A.plSubj = function (v) {
+    S.plEd.subj = v;
+    var ok = wList(v).map(function (w) { return w.v; });
+    S.plEd.w = S.plEd.w.filter(function (w) { return ok.indexOf(w) >= 0; });
+    if (!S.plEd.w.length && ok.length === 1) S.plEd.w = [ok[0]];
+    var e = document.getElementById('plWs'); if (e) e.innerHTML = chipsHTML();
+  };
+  A.plW = function (v) {
+    var F = S.plEd, at = F.w.indexOf(v);
+    if (F.id) F.w = [v]; else if (at >= 0) F.w.splice(at, 1); else F.w.push(v);
+    var e = document.getElementById('plWs'); if (e) e.innerHTML = chipsHTML();
+  };
+  A.plSave = function () {
+    var F = S.plEd; if (!F) return;
+    F.subj = val('plS'); F.d = val('plD'); F.t = val('plT'); F.n = val('plN');
+    if (!F.w.length) return toast('اختر الشعبة', 'bad');
+    if (!F.d) return toast('حدد التاريخ', 'bad');
+    if (F.k === 'lesson' && !F.t) return toast('اكتب عنوان الدرس', 'bad');
+    LS.set('tk_plan_last', { subj: F.subj });
+    commit(function (v) {
+      var u = Date.now();
+      if (F.id) {
+        var i = v.items.find(function (x) { return x.id === F.id; }); if (!i) return;
+        var p = F.w[0].split('|');
+        Object.assign(i, { cls: p[0], sec: p[1], subj: F.subj, d: F.d, t: F.t, n: F.n, u: u });
+      } else {
+        F.w.forEach(function (w) { var p = w.split('|'); v.items.push({ id: uid(), k: F.k, cls: p[0], sec: p.slice(1).join('|'), subj: F.subj, d: F.d, t: F.t, n: F.n, done: 0, u: u }); });
+      }
+    });
+    S.plEd = null; A.closeModal(); toast('تم الحفظ في مذكرتك', 'ok');
+    setTimeout(refresh, 60);
+  };
+  A.plDel = async function (id) {
+    if (!await confirmBox('حذف هذا الموعد من مذكرتك؟', { ok: 'حذف', danger: true })) return;
+    commit(function (v) { var i = v.items.find(function (x) { return x.id === id; }); if (i) { Object.keys(i).forEach(function (k) { if (k !== 'id') delete i[k]; }); i.del = 1; i.u = Date.now(); } });
+    S.plEd = null; setTimeout(refresh, 60);
+  };
+  A.plDone = function (id) {
+    commit(function (v) { var i = v.items.find(function (x) { return x.id === id; }); if (i) { i.done = i.done ? 0 : 1; i.u = Date.now(); } });
+    refresh();
+  };
+  A.plNotif = async function () {
+    try {
+      var r = await Notification.requestPermission();
+      if (r !== 'granted') return toast('لم يُسمح بالإشعارات. يمكن تفعيلها من إعدادات الهاتف ← التطبيقات ← تكامل ← الإشعارات', 'bad');
+      LS.del('tk_plan_swsig'); toSW(); toast('تم تفعيل التذكير', 'ok'); refresh();
+    } catch (e) { toast('هذا الهاتف لا يدعم الإشعارات', 'bad'); }
+  };
+
+  /* --- التقويم المدرسي: تظهر فيه مواعيدي بلون خاص --- */
+  var _cal = TCH.calendar;
+  TCH.calendar = function (c) {
+    var t0 = isoOff(0);
+    var mine = live().filter(function (i) { return i.d >= t0 && !i.done; }).map(function (i) {
+      return { id: i.id, d: i.d, title: i.k === 'exam' ? (i.t || 'امتحان') : (i.t || ''), type: i.k === 'exam' ? 'tkpx' : 'tkpl', scope: i.cls, note: 'شعبة ' + i.sec + (i.subj ? ' · ' + i.subj : '') + (i.n ? ' · ' + i.n : '') };
+    });
+    if (!mine.length) return _cal(c);
+    c.innerHTML = calList(calAll().filter(function (f) { return f.d >= t0; }).concat(mine).sort(function (a, b) { return a.d.localeCompare(b.d); }));
+  };
+
+  /* --- الواجهة الرئيسية: تذكير بمواعيد اليوم وغداً --- */
+  var _th = teacherHome;
+  teacherHome = async function (c) {
+    var r = await _th.apply(this, arguments);
+    try {
+      var t0 = isoOff(0), t1 = isoOff(1);
+      var due = live().filter(function (i) { return !i.done && (i.d === t0 || i.d === t1); })
+        .sort(function (a, b) { return a.d.localeCompare(b.d) || (a.k === 'exam' ? -1 : 1); });
+      if (due.length && c && document.body.contains(c) && !c.querySelector('#plRem')) {
+        var h = '<div class="card" id="plRem" style="padding:12px 14px;border-inline-start:4px solid var(--gold)"><div class="row nw" style="margin-bottom:6px"><b class="grow">' + icon('bell', 'sm') + ' تذكير من مذكرتك</b><button class="btn sm" onclick="A.plOpen()">مذكرتي</button></div>'
+          + due.slice(0, 5).map(function (i) {
+            return '<div class="row nw" style="padding:6px 0;border-top:1px solid var(--line)">' + whenTag(i.d) + '<span class="grow">' + esc(i.k === 'exam' ? (i.t || 'امتحان') : 'درس: ' + (i.t || '')) + ' <small class="muted">' + esc(whereOf(i)) + '</small></span></div>';
+          }).join('') + (due.length > 5 ? '<small class="muted">و' + (due.length - 5) + ' مواعيد أخرى</small>' : '') + '</div>';
+        var tl = c.querySelector('.tiles');
+        if (tl) tl.insertAdjacentHTML('beforebegin', h); else c.insertAdjacentHTML('afterbegin', h);
+      }
+      toSW();
+    } catch (e) {}
+    return r;
+  };
+})();
+
 boot(); </script> </body> </html> 
