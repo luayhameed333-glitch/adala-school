@@ -4909,4 +4909,47 @@ A.bhKind = k => {
   } catch (e) {}
 })();
 
+// ---------- بوابة المدرس: زر «فيديو شرح بوابة المدرس» بالواجهة الرئيسية، قبل «المواد والشعب المكلّف بها» ----------
+// ملف ثابت بالموقع (guide/teacher-portal.mp4)، ما يتحمّل إلا لمن يضغط المدرس على الزر، وما يقرا أي شي من قاعدة البيانات
+(function(){
+  var _t = VIEWS.teacher;
+  if (typeof _t !== 'function') return;
+  function addVid(){
+    var m = document.getElementById('main');
+    if (!m || document.getElementById('tpVid')) return;
+    var tiles = m.querySelector(':scope > .tiles');
+    var secs = Array.prototype.slice.call(m.querySelectorAll(':scope > .sec-t'));
+    var anchor = secs.filter(function(x){ return (x.textContent || '').indexOf('المواد والشعب') >= 0; })[0];
+    if (!tiles || !anchor) return; // الواجهة الرئيسية فقط
+    var url = appBase() + 'guide/teacher-portal.mp4';
+    var box = document.createElement('div');
+    box.id = 'tpVid'; box.style.margin = '12px 0 4px';
+    box.innerHTML = '<button type="button" id="tpVidBtn" style="display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border-radius:18px;border:2px solid var(--gold);background:var(--card);color:var(--ink);font:inherit;text-align:right;cursor:pointer">'
+      + '<svg viewBox="0 0 24 24" width="38" height="38" style="flex:none" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#c5221f"/><path d="M10 8l6 4-6 4z" fill="#fff"/></svg>'
+      + '<span style="display:flex;flex-direction:column;gap:2px"><b style="font-size:15.5px">فيديو شرح بوابة المدرس</b>'
+      + '<span class="muted" style="font-size:12.5px">7 دقائق: من تثبيت التطبيق إلى استخدام كل أدوات المدرس</span></span></button>'
+      + '<div id="tpVidBox" class="card" style="display:none;margin-top:8px">'
+      + '<video src="' + url + '" controls playsinline preload="none" style="width:100%;max-width:340px;display:block;margin:0 auto;border-radius:14px;background:#242b57;aspect-ratio:9/16"></video>'
+      + '<p class="muted small" style="text-align:center;margin:6px 0 0">لا يُحمَّل الفيديو إلا عند تشغيله.</p>'
+      + '<div class="btns" style="justify-content:center;margin-top:8px"><button type="button" class="btn sm" id="tpVidCopy">' + icon('copy', 'sm') + 'نسخ رابط الفيديو</button></div>'
+      + '</div>';
+    m.insertBefore(box, anchor);
+    var b = document.getElementById('tpVidBtn'), vb = document.getElementById('tpVidBox');
+    b.onclick = function(){
+      var open = vb.style.display === 'none';
+      vb.style.display = open ? '' : 'none';
+      var v = vb.querySelector('video');
+      if (open) { if (!v.poster) v.poster = appBase() + 'guide/teacher-portal.webp'; try { var p = v.play(); if (p && p.catch) p.catch(function(){}); } catch (x) {} vb.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+      else { try { v.pause(); } catch (x) {} }
+    };
+    document.getElementById('tpVidCopy').onclick = function(){
+      try { navigator.clipboard.writeText(url).then(function(){ toast('تم نسخ رابط الفيديو'); }, function(){ toast(url); }); } catch (x) { toast(url); }
+    };
+  }
+  VIEWS.teacher = function(){
+    var r = _t.apply(this, arguments);
+    if (r && typeof r.then === 'function') return r.then(function(x){ addVid(); return x; });
+    addVid(); return r;
+  };
+})();
 boot(); </script> </body> </html> 
