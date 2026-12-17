@@ -3493,6 +3493,26 @@ A.bhKind = k => {
     return Promise.resolve().then(fn).catch(function (e) { toast(String(e && e.message || e), 'bad'); });
   }
 
+  /* ---- روابط مشاريعي: نشيل أي رابط مكرر، ونضيف مستودع tkamuledu وصفحة المزامنة (طلب لؤي 17 كانون الأول) ---- */
+  try {
+    if (typeof DEV_LINKS !== 'undefined' && Array.isArray(DEV_LINKS)) {
+      var seenL = {};
+      for (var li = 0; li < DEV_LINKS.length; li++) {
+        var lu = String(DEV_LINKS[li] && DEV_LINKS[li][1] || '').replace(/\/+$/, '');
+        if (seenL[lu]) { DEV_LINKS.splice(li, 1); li--; } else seenL[lu] = 1;
+      }
+      var add = [
+        ['مستودع tkamuledu (نسخة موقع tkamuledu.com)', 'https://github.com/luayhameed333-glitch/tkamuledu'],
+        ['مزامنة tkamuledu.com (sync-and-deploy ← Run workflow)', 'https://github.com/luayhameed333-glitch/tkamuledu/actions/workflows/sync.yml']
+      ];
+      var at = 1;
+      add.forEach(function (x) {
+        if (DEV_LINKS.some(function (y) { return y && y[1] === x[1]; })) return;
+        DEV_LINKS.splice(at++, 0, x);
+      });
+    }
+  } catch (e) {}
+
   /* ---- المركز: جلسة المطور (devsess) حتى القواعد تعرف إن هذا الجهاز دخل برمز المطور ---- */
   async function sess() {
     if (!S.devOk || !S.devH) throw new Error('nodev');
@@ -3700,9 +3720,10 @@ A.bhKind = k => {
       safe(pageHash(BASES.g)),
       safe(pageHash(BASES.t)),
       safe(liveSrc()),
-      safe(pushPing())
+      safe(pushPing()),
+      safe(jget(GH + 'tkamuledu/actions/runs?per_page=5', 15000))
     ]);
-    var main = r[0], runs = r[1], hg = r[2], ht = r[3], src = r[4], push = r[5];
+    var main = r[0], runs = r[1], hg = r[2], ht = r[3], src = r[4], push = r[5], tkr = r[6];
     var sha7 = main && main.sha ? main.sha.slice(0, 7) : '';
     var out = '';
     out += row('آخر تحديث بالكود', main ? h(ago(Date.parse(main.commit && main.commit.committer && main.commit.committer.date))) + ' · <span dir="ltr">' + h(sha7) + '</span>' : 'ما گدرت أقرا GitHub هسه', main ? '' : 'warn');
@@ -3723,6 +3744,11 @@ A.bhKind = k => {
     else { tTxt = 'شغّال'; tTone = ''; }
     if (src) tTxt += '<br><small class="muted">منسوخ من <span dir="ltr">' + h(src.slice(0, 7)) + '</span>' + (sha7 && src.indexOf(sha7) === 0 ? ' (آخر تحديث)' : '') + '</small>';
     out += row('tkamuledu.com', tTxt, tTone);
+    var sy = tkr && (tkr.workflow_runs || [])[0];
+    if (sy) {
+      var yT = sy.status !== 'completed' ? '⏳ تشتغل هسه' : sy.conclusion === 'success' ? '✓ نجحت' : sy.conclusion === 'skipped' ? 'ما اشتغلت (ماكو تغيير)' : '✗ فشلت';
+      out += row('آخر مزامنة لـ tkamuledu', yT + ' · ' + h(ago(Date.parse(sy.updated_at || sy.created_at))), sy.status !== 'completed' ? 'warn' : sy.conclusion === 'success' ? 'ok' : sy.conclusion === 'skipped' ? '' : 'bad');
+    }
     // الإشعارات المركزية
     if (push) {
       var day = bagDay(), sent = push.j && push.j.day === day ? +push.j.sent || 0 : 0;
@@ -3732,7 +3758,7 @@ A.bhKind = k => {
       out += row('الإشعارات المركزية', '✗ ما ترد هسه', 'bad');
     }
     var tips = '';
-    if (ht && hg && ht !== hg) tips += note('حتى توصل النسخة الجديدة لـ tkamuledu.com: من GitHub افتح مستودع tkamuledu ← Actions ← sync-and-deploy ← Run workflow، وفعّل «انشر حتى لو لم يتغير شيء».');
+    if (ht && hg && ht !== hg) tips += note('حتى توصل النسخة الجديدة لـ tkamuledu.com: افتح رابط «مزامنة tkamuledu.com» من روابط مشاريعي ← Run workflow، وفعّل «انشر حتى لو لم يتغير شيء».');
     tips += note('المدارس الي عدها مركز إشعارات خاص ترسل من مشروعها، فإشعاراتها ما تنحسب هنا.');
     return out + tips + refreshBtn('st');
   }
