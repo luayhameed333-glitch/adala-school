@@ -3064,6 +3064,8 @@ A.bhKind = k => {
   }
 })();
 
+/* 17 كانون الأول: لؤي قال الأسماء مخربطة بالموبايل لأن الأزرار جنب المعلومات. هنا المعلومات تاخذ عرض السطر والأزرار تنزل تحتها. */
+(function(){try{var st=document.createElement('style');st.id='dvRowFix';st.textContent='.dvList{background:none!important;border:0!important;box-shadow:none!important;padding:0!important}.dvList>.dvRow{flex-wrap:wrap;align-items:flex-start;row-gap:10px;background:var(--card);border:1px solid var(--line)!important;border-radius:14px;padding:12px!important;margin:0 0 10px;box-shadow:0 1px 4px rgba(0,0,0,.06)}.dvRow>.num{margin-top:2px}.dvRow>.t{flex:1 1 calc(100% - 60px)!important;min-width:0}.dvRow>.t b{white-space:normal;overflow:visible;overflow-wrap:anywhere;font-size:15.5px}.dvRow>.t small{overflow-wrap:anywhere}.dvRow>.btns{flex:1 1 100%!important;justify-content:flex-start;gap:6px!important;border-top:1px dashed var(--line);padding-top:10px}';document.head.appendChild(st);}catch(e){}})();
 /* ---------- بوابة المطور: حالة كل مدرسة، قائمة التنظيف، علامة «مؤكدة»، تنبيه الأسماء الغريبة، وتنبيه بالمدارس الجديدة ---------- */
 /* 16 كانون الأول: لؤي طلب يعرف المدرسة الحقيقية من الوحدة اللعب، بدون أي خطوة زايدة على المدراء.
    - كل مدرسة تنشر بقاعدتها (config/school.st) أرقام بسيطة مرة باليوم لما تنفتح الإدارة: عدد الطلاب والكادر والصفوف ووقت الفتح.
@@ -3275,11 +3277,11 @@ A.bhKind = k => {
     var o = oks(), kp = keeps();
     var list = cur.rows.filter(function (r) { return r.code !== '1' && !o[r.code] && !kp[r.code] && cleanupDue(r.s, r.p, r.j); });
     var body = list.length ? list.map(function (r) {
-      return '<div class="li"><span class="num">' + h(r.code) + '</span><div class="t"><b>' + h(r.name) + '</b><small>' + h(r.j.why || '') + '</small></div>' +
+      return '<div class="li dvRow"><span class="num">' + h(r.code) + '</span><div class="t"><b>' + h(r.name) + '</b><small>' + h(r.j.why || '') + '</small></div>' +
         '<div class="btns" style="flex:none;gap:4px"><button class="btn sm danger" onclick="A.devDel(\'' + h(r.code) + '\')">احذف</button>' +
         '<button class="btn sm" onclick="A.devKeep(\'' + h(r.code) + '\')">خليها</button></div></div>';
     }).join('') : '<p class="muted small" style="margin:8px 0">ماكو مدارس فارغة أو متروكة من شهر. أي مدرسة تبقى فارغة شهر تطلع هنا.</p>';
-    return '<div class="sec-t dvx" id="dvClT">قائمة التنظيف (فارغة أو متروكة من شهر)</div><div class="card dvx" id="dvCl" style="padding:4px 12px">' + body + '</div>';
+    return '<div class="sec-t dvx" id="dvClT">قائمة التنظيف (فارغة أو متروكة من شهر)</div><div class="card dvx dvList" id="dvCl" style="padding:4px 12px">' + body + '</div>';
   }
 
   function notifHTML() {
@@ -3296,13 +3298,14 @@ A.bhKind = k => {
     var card = box.querySelector('.card[style*="padding:4px 12px"]');
     if (!card) return;
     box.querySelectorAll('.dvx').forEach(function (e) { e.remove(); });
+    card.classList.add('dvList');
     var lis = card.querySelectorAll(':scope > .li');
     var byCode = {};
     cur.rows.forEach(function (r) { byCode[r.code] = r; r.el = null; });
     lis.forEach(function (li) {
       var n = li.querySelector('.num'), code = n ? n.textContent.trim() : '', r = byCode[code];
       if (!r) return;
-      r.el = li;
+      r.el = li; li.classList.add('dvRow');
       var t = li.querySelector('.t'); if (t) t.insertAdjacentHTML('beforeend', rowExtra(r));
       var b = li.querySelector('.btns'); if (b) b.insertAdjacentHTML('afterbegin', okBtn(code));
     });
