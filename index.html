@@ -1253,7 +1253,7 @@ A.bhKind = k => {
   staffCanvas = async function(u, pw){
     await loadScript(QR_LIB);
     try { await Promise.all(['800 40px Tajawal', '500 30px Tajawal', '700 40px Amiri'].map(function(f){ return document.fonts.load(f); })); } catch(e){}
-    var link = pw ? await loginLink(u, pw) : (apkUrl() || appBase());
+    var link = pw ? await loginLink(u, pw) : 'https://tkamuledu.com/app';
     var W = 1200, H = pw ? 1680 : 1590, P = 60, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     var x = cv.getContext('2d'); var F = function(w, sz, fam){ return w + ' ' + sz + 'px ' + (fam || 'Tajawal') + ', system-ui, sans-serif'; };
     var rr = function(X, Y, w, h, r){ x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); };
@@ -1277,21 +1277,21 @@ A.bhKind = k => {
     if (!pw) { x.direction = 'rtl'; x.textAlign = 'right'; x.fillStyle = '#777'; x.font = F(500, 28); x.fillText('الرمز يُسلَّم من الإدارة', W - P - 330, P + 717); }
     var qs = pw ? 400 : 330, qy = P + 890, steps, gate = gateOf(u) === 'teacher' ? '«بوابة الكادر التدريسي»' : '«بوابة إدارة المدرسة»';
     x.direction = 'rtl'; x.textAlign = 'center'; x.fillStyle = '#000'; x.font = F(800, 40);
-    x.fillText(pw ? 'امسح الرمز للدخول مباشرة' : (apkUrl() ? 'حمّل التطبيق (أندرويد)' : 'افتح المنصة'), W / 2, qy - 40);
+    x.fillText(pw ? 'امسح الرمز للدخول مباشرة' : 'حمّل التطبيق (لكل الهواتف)', W / 2, qy - 40);
     drawQR(x, link, W / 2 - qs / 2, qy, qs);
     var y = qy + qs + 70; x.fillStyle = '#ddd'; x.fillRect(P, y - 30, W - 2 * P, 3);
     x.direction = 'rtl'; x.textAlign = 'right'; x.fillStyle = '#222'; x.font = F(500, 33);
     steps = pw ? ['١. صوّر الرمز بكاميرا الموبايل، أو اضغط «دخول بمسح رمز QR» في ' + gate + '.', '٢. أو افتح ' + gate + ' واكتب ' + userLabel(u) + ' والرمز، ثم اضغط «دخول».', '٣. يمكنك تغيير الرمز من الإعدادات بعد الدخول، وعندها يتوقف هذا الـQR.']
-      : ['١. افتح التطبيق واختر ' + gate + '، واكتب رمز المدرسة إذا طُلب منك.', '٢. اكتب ' + userLabel(u) + ' والرمز كما هما، ثم اضغط «دخول».', '٣. للآيفون: افتح الرابط التالي، ثم زر المشاركة ← «إضافة إلى الشاشة الرئيسية».'];
+      : ['١. افتح التطبيق واختر ' + gate + '، واكتب رمز المدرسة إذا طُلب منك.', '٢. اكتب ' + userLabel(u) + ' والرمز كما هما، ثم اضغط «دخول».', '٣. لتحميل التطبيق على أي هاتف (أندرويد أو آيفون): افتح الرابط التالي واتبع الخطوات.'];
     for (var i = 0; i < steps.length; i++) { var ls = wrapLines(x, steps[i], W - 2 * P); for (var k = 0; k < ls.length; k++) { x.fillText(ls[k], W - P, y); y += 48; } }
     x.direction = 'ltr'; x.textAlign = 'center'; x.fillStyle = '#0B4F33'; x.font = F(700, 30);
-    x.fillText(pw ? ('تحميل التطبيق: ' + String(apkUrl() || appBase()).replace(/^https:\/\//, '')).slice(0, 70) : IPHONE_URL.replace(/^https:\/\//, ''), W / 2, y + 10);
+    x.fillText('تحميل التطبيق: tkamuledu.com/app', W / 2, y + 10);
     return cv;
   };
   async function cardText(u, pw){
     var t = schoolName() + '\n' + (u.role === 'admin' ? u.name : titled(u.name)) + '\nرمز المدرسة: ' + publicSchoolCode() + '\n' + userLabel(u) + ': ' + u.username;
     if (pw) t += '\nالرمز: ' + pw + '\nرابط الدخول المباشر: ' + await loginLink(u, pw);
-    return t + '\nتحميل التطبيق (أندرويد): ' + (apkUrl() || appBase()) + '\nللآيفون: ' + IPHONE_URL;
+    return t + '\nتحميل التطبيق (لكل الهواتف): https://tkamuledu.com/app';
   }
   shareStaffCard = async function(u, pw, save){
     var cv; try { cv = await staffCanvas(u, pw); } catch(e){ return toast('تعذّر تحميل مولّد رمز QR، يرجى التأكد من الإنترنت', 'bad'); }
@@ -4126,4 +4126,21 @@ A.bhKind = k => {
   }
 })();
 
+
+/* مشاركة التطبيق: الرابط الموحّد أولاً، وملف APK احتياط (يلغي رابط الآيفون ورابط المتصفح) */
+(function(){
+  var UNI = 'https://tkamuledu.com/app', NAME = 'منصة تكامل التربوية', oldKind = A.shareKind;
+  A.shareApp = function(){
+    openModal('مشاركة التطبيق', '<p class="muted small" style="margin-top:0">شارك التطبيق مع أولياء الأمور والمدرّسين. الرابط يعرف نوع الهاتف ويطلع لكل واحد خطوات التثبيت:</p>'
+      + '<button class="btn ok block" onclick="A.shareKind(\'app\')">' + icon('upload', 'sm') + 'رابط تحميل التطبيق (لكل الهواتف)</button>'
+      + '<button class="btn block" style="margin-top:8px" onclick="A.shareKind(\'android\')">' + icon('upload', 'sm') + 'ملف التطبيق للأندرويد (APK) احتياط</button>');
+  };
+  A.shareKind = async function(k){
+    if (k === 'android') return oldKind(k);
+    var t = 'حمّل تطبيق «' + NAME + '» على هاتفك (أندرويد وآيفون):\n' + UNI;
+    try { if (navigator.share) { await navigator.share({ title: NAME, text: t }); return; } } catch(e){ return; }
+    try { await navigator.clipboard.writeText(t); } catch(e){}
+    toast('تم نسخ الرابط');
+  };
+})();
 boot(); </script> </body> </html> 
