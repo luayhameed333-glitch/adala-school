@@ -4175,11 +4175,11 @@ A.bhKind = k => {
       try { localStorage.removeItem('tk_cfg_' + c); localStorage.removeItem('tk_name_' + c); localStorage.removeItem('tk_live_' + c); } catch (e) {}
     }
     try {
-      document.querySelectorAll('button.kid').forEach(function(b){
+      document.querySelectorAll('.kid[onclick^="A.goKid("]').forEach(function(b){
         var o = b.getAttribute('onclick') || '';
         if (o.indexOf("A.goKid('" + c + "'") === 0) b.remove();
       });
-      if (!document.querySelector('button.kid[onclick^="A.goKid("]')) {
+      if (!document.querySelector('.kid[onclick^="A.goKid("]')) {
         document.querySelectorAll('.sec-t').forEach(function(s){ if (s.textContent.trim() === 'طلاب في مدارس أخرى') s.remove(); });
       }
     } catch (e) {}
@@ -4211,9 +4211,43 @@ A.bhKind = k => {
     } catch (e) {}
     busy = false;
   }
+  /* زر حذف يدوي جنب كل طالب من مدرسة ثانية */
+  function addBins(){
+    try {
+      document.querySelectorAll('button.kid[onclick^="A.goKid("]').forEach(function(b){
+        var m = /^A\.goKid\('([^']*)','([^']*)'\)/.exec(b.getAttribute('onclick') || '');
+        if (!m) return;
+        var d = document.createElement('div');
+        d.className = 'kid';
+        d.style.cursor = 'pointer';
+        d.setAttribute('onclick', b.getAttribute('onclick'));
+        d.innerHTML = b.innerHTML;
+        var x = document.createElement('button');
+        x.className = 'ib';
+        x.style.color = 'var(--bad)';
+        x.setAttribute('aria-label', 'إزالة');
+        x.innerHTML = (typeof icon === 'function') ? icon('trash', 'sm') : '✕';
+        x.onclick = function(ev){ ev.stopPropagation(); A.removeOtherKid(m[1], m[2]); };
+        var ch = d.lastElementChild;
+        if (ch && ch.tagName && ch.tagName.toLowerCase() === 'svg') d.insertBefore(x, ch); else d.appendChild(x);
+        b.replaceWith(d);
+      });
+    } catch (e) {}
+  }
+  A.removeOtherKid = async function(c, code){
+    if (!(await confirmBox('إزالة هذا الطالب من هذا الهاتف؟ يمكن إعادته بالكود في أي وقت.', { ok: 'إزالة', danger: true }))) return;
+    var all = LS.get(ALL_KIDS, []) || [];
+    LS.set(ALL_KIDS, all.filter(function(k){ return !(k && k.school === c && String(k.code) === String(code)); }));
+    if (!(LS.get(ALL_KIDS, []) || []).some(function(k){ return k && k.school === c; }) && c !== SCHOOL_CODE && !builtin(c)) {
+      try { localStorage.removeItem('tk_cfg_' + c); localStorage.removeItem('tk_name_' + c); localStorage.removeItem('tk_live_' + c); localStorage.removeItem('tk_kidlive_' + c); } catch (e) {}
+    }
+    try { NAV.length = 0; } catch (e) {}
+    go('parentGate');
+  };
   var _pg = VIEWS.parentGate;
   VIEWS.parentGate = async function(){
     var out = await _pg.apply(this, arguments);
+    addBins();
     setTimeout(sweep, 300);
     return out;
   };
