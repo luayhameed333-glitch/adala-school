@@ -4770,4 +4770,109 @@ A.bhKind = k => {
   window.TKQ = { parse: tkqParse, norm: tkqNorm, canExtend: canExtend };
 })();
 
+// ---------- سجل المدرس الكامل (السجل الكامل + طباعة / PDF + Excel) ----------
+// طلب لؤي (17 كانون الأول 2026): أمام كل طالب كل أعمدة السنة بالترتيب:
+// الشهر الأول والثاني (ف1)، معدل الفصل الأول، نصف السنة، الشهر الأول والثاني (ف2)، معدل الفصل الثاني، السعي السنوي.
+// المنشور يتعبّى، والمعدل يطلع إذا درجاته منشورة (نفس تقريب المنصة)، والباقي يبقى فارغ. قراءة وطباعة فقط، بدون أي كتابة بقاعدة البيانات.
+(function(){
+  if (!window.TKCALC || typeof gradebookHTML !== 'function') return;
+  var FIX = ['m1a', 'm2a', 's1', 'mid', 'm1b', 'm2b', 's2', 'sy'];
+  var SUB = { m1a: 'الشهر الأول', m2a: 'الشهر الثاني', s1: 'معدل الفصل', m1b: 'الشهر الأول', m2b: 'الشهر الثاني', s2: 'معدل الفصل' };
+  // الأعمدة: الثمانية الثابتة دائماً (حتى لو فارغة)، وأي عمود ثاني بقائمة المدرسة يطلع بس إذا بيه درجات
+  function colsOf(list, sk){
+    var N = TKCALC.names(), fixed = {};
+    FIX.forEach(function(r){ if (N[r]) fixed[N[r]] = r; });
+    var cols = exams().filter(function(x){
+      return fixed[x] || list.some(function(s){ var a = TKCALC.augment((s.grades && s.grades[sk]) || {}, N), g = a[safeKey(x)]; return g && g.v != null; });
+    });
+    return { cols: cols, role: function(x){ return fixed[x] || null; }, N: N };
+  }
+  function rowsOf(list, sk){
+    var N = TKCALC.names();
+    return list.map(function(s){
+      var g = TKCALC.augment((s.grades && s.grades[sk]) || {}, N);
+      return { s: s, g: g };
+    });
+  }
+  // رأس الجدول بسطرين: «الفصل الأول» فوق شهريه ومعدله، ونفس الشي للفصل الثاني
+  function headHTML(C, extraStart){
+    var cols = C.cols, top = '', bot = '', i = 0;
+    var grp = function(a, b, c, label){
+      return cols[i] && cols[i + 1] && cols[i + 2] && C.role(cols[i]) === a && C.role(cols[i + 1]) === b && C.role(cols[i + 2]) === c ? label : null;
+    };
+    while (i < cols.length) {
+      var lab = grp('m1a', 'm2a', 's1', 'الفصل الأول') || grp('m1b', 'm2b', 's2', 'الفصل الثاني');
+      if (lab) {
+        top += '<th colspan="3">' + lab + '</th>';
+        for (var k = 0; k < 3; k++) bot += '<th>' + esc(SUB[C.role(cols[i + k])]) + '</th>';
+        i += 3;
+      } else {
+        top += '<th rowspan="2">' + esc(cols[i]) + '</th>';
+        i++;
+      }
+    }
+    var two = bot !== '';
+    var rs = two ? ' rowspan="2"' : '';
+    return '<thead><tr>' + extraStart(rs) + top + '</tr>' + (two ? '<tr>' + bot + '</tr>' : '') + '</thead>';
+  }
+  var cellV = function(q){ return q && q.v != null ? gTxt(q) : ''; };
+
+  gradebookHTML = function(list, p){
+    var sk = safeKey(p.subj), C = colsOf(list, sk), rows = rowsOf(list, sk);
+    rows.forEach(function(r){
+      var o = C.cols.map(function(x){ return pct(r.g[safeKey(x)]); }).filter(function(v){ return typeof v === 'number'; });
+      r.avg = avgN(o);
+    });
+    S.gbook = { list: list, p: p, cols: C.cols, rows: rows };
+    var any = rows.some(function(r){ return C.cols.some(function(x){ var q = r.g[safeKey(x)]; return q && q.v != null; }); });
+    var pm = passMark();
+    var head = headHTML(C, function(rs){ return '<th' + rs + '>ت</th><th' + rs + ' style="text-align:right">الطالب</th>'; });
+    var body = rows.map(function(r, n){
+      return '<tr><td>' + (n + 1) + '</td><td style="text-align:right;white-space:nowrap">' + esc(r.s.name) + '</td>' +
+        C.cols.map(function(x){
+          var q = r.g[safeKey(x)], t = pct(q);
+          var col = typeof t === 'number' ? (t >= pm ? 'var(--ok)' : 'var(--bad)') : 'inherit';
+          return '<td style="color:' + col + '">' + esc(cellV(q)) + '</td>';
+        }).join('') + '</tr>';
+    }).join('');
+    var av = avgN(rows.map(function(r){ return r.avg; }).filter(function(v){ return v != null; }));
+    var withAvg = rows.filter(function(r){ return r.avg != null; }), passN = withAvg.filter(function(r){ return r.avg >= pm; }).length;
+    var kpis = '<div class="kpis" style="margin-bottom:12px"><div class="kpi"><b>' + (av != null ? av + '٪' : '—') + '</b><small>معدل الشعبة</small></div>' +
+      '<div class="kpi ok"><b>' + (withAvg.length ? Math.round(passN / withAvg.length * 100) : 0) + '٪</b><small>نسبة النجاح</small></div>' +
+      '<div class="kpi"><b>' + list.length + '</b><small>عدد الطلاب</small></div></div>';
+    return kpis + (any ? '' : '<p class="hint" style="margin-top:0">لم تُنشر درجات لهذه المادة بعد. الأعمدة تتعبّى أول ما تنشر الدرجات.</p>') +
+      '<p class="hint" style="margin-top:0">سجل المدرس الكامل: كل أعمدة السنة أمام كل طالب. المنشور يتعبّى، والمعدل والسعي يطلعون لمن تكتمل درجاتهم، والباقي يبقى فارغ.</p>' +
+      '<div class="card" style="padding:0;overflow:auto"><table class="tbl gb">' + head + '<tbody>' + body + '</tbody></table></div>' +
+      '<div class="btns" style="margin-top:12px"><button class="btn" onclick="A.gbPrint()">' + icon('print', 'sm') + 'طباعة / PDF</button>' +
+      '<button class="btn ok" onclick="A.gbCsv()">' + icon('download', 'sm') + 'تنزيل Excel</button></div>';
+  };
+
+  A.gbPrint = function(){
+    var B = S.gbook; if (!B) return;
+    var p = B.p, sk = safeKey(p.subj), C = colsOf(B.list, sk), rows = rowsOf(B.list, sk);
+    var head = headHTML(C, function(rs){ return '<th' + rs + ' style="width:7mm">ت</th><th' + rs + '>اسم الطالب</th>'; });
+    var body = rows.map(function(r, n){
+      return '<tr><td>' + (n + 1) + '</td><td style="white-space:nowrap">' + esc(r.s.name) + '</td>' +
+        C.cols.map(function(x){ return '<td class="c">' + esc(cellV(r.g[safeKey(x)])) + '</td>'; }).join('') + '</tr>';
+    }).join('');
+    var css = '<style>#print .tkbk table{font-size:9.5pt;table-layout:auto}#print .tkbk th{font-size:8.5pt;text-align:center;vertical-align:middle;padding:1.2mm 1mm;line-height:1.25}#print .tkbk td{padding:1.2mm 1.4mm}#print .tkbk td.c{text-align:center;min-width:11mm}#print .tkbk tr{break-inside:avoid;page-break-inside:avoid}#print .tkbk thead{display:table-header-group}</style>';
+    printDoc(css + '<div class="plist tkbk">' + docHead('سجل درجات مادة ' + esc(p.subj)) +
+      '<p>' + esc(clsName(p.cls)) + ' / ' + esc(p.sec) + ' · المدرس: ' + esc(myName()) + '</p>' +
+      '<table>' + head + '<tbody>' + body + '</tbody></table></div>');
+  };
+
+  A.gbCsv = function(){
+    var B = S.gbook; if (!B) return;
+    var p = B.p, sk = safeKey(p.subj), C = colsOf(B.list, sk), rows = rowsOf(B.list, sk);
+    var q = function(v){ return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+    var lines = [['ت', 'اسم الطالب'].concat(C.cols)].concat(rows.map(function(r, n){
+      return [n + 1, r.s.name].concat(C.cols.map(function(x){ return cellV(r.g[safeKey(x)]); }));
+    }));
+    var txt = '\ufeff' + lines.map(function(l){ return l.map(q).join(','); }).join('\r\n');
+    download('سجل ' + p.subj + ' - ' + clsName(p.cls) + ' ' + p.sec + '.csv', txt, 'text/csv;charset=utf-8');
+    toast('تم تنزيل الملف، ويفتح ببرنامج Excel', 'ok');
+  };
+})();
+
+
 boot(); </script> </body> </html> 
