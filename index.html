@@ -4330,4 +4330,444 @@ A.bhKind = k => {
   };
 })();
 
+/* ---------- إدخال سريع للدرجات: اسم الطالب كبير، لوحة أرقام، وإدخال بالصوت (مجاني من متصفح الموبايل). يعبّي حقول «إدخال سريع» فقط، والنشر يبقى بزر «نشر لأولياء الأمور» ---------- */
+(function(){
+  if (typeof ADM !== 'object' || typeof S !== 'object' || typeof validateGrade !== 'function') return;
+  // ---- تحويل الكلام لرقم: يفهم الأرقام المحجية بالعراقي والفصحى (خمسة وثمانين، سبعطعش، مية) والأرقام المكتوبة ----
+  function tkqNorm(s){
+    return String(s == null ? '' : s)
+      .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+      .replace(/[٠-٩]/g, function(d){ return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)); })
+      .replace(/[۰-۹]/g, function(d){ return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); })
+      .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+      .replace(/[٫,]/g, '.').replace(/[^\u0621-\u064A0-9. ]+/g, ' ')
+      .replace(/\.(?!\d)|(^|[^\d])\./g, '$1 ')
+      .replace(/\s+/g, ' ').trim();
+  }
+  var TKQ_W = {
+    'صفر': 0, 'زيرو': 0,
+    'واحد': 1, 'واحده': 1, 'وحده': 1, 'احد': 1,
+    'اثنين': 2, 'اثنان': 2, 'ثنين': 2, 'اثنتين': 2, 'ثنتين': 2, 'اتنين': 2, 'اثنتان': 2, 'تنين': 2,
+    'ثلاث': 3, 'ثلاثه': 3, 'تلاث': 3, 'تلاثه': 3, 'تلت': 3, 'ثلث': 3, 'ثلاثا': 3,
+    'اربع': 4, 'اربعه': 4, 'اربعا': 4,
+    'خمس': 5, 'خمسه': 5, 'خمسا': 5,
+    'ست': 6, 'سته': 6, 'سته': 6, 'ستا': 6, 'سيته': 6,
+    'سبع': 7, 'سبعه': 7, 'سبعا': 7,
+    'ثمان': 8, 'ثماني': 8, 'ثمانيه': 8, 'ثمنيه': 8, 'ثمن': 8, 'تمنيه': 8, 'تمانيه': 8, 'ثمانه': 8, 'ثمنه': 8,
+    'تسع': 9, 'تسعه': 9, 'تسعا': 9,
+    'عشر': 10, 'عشره': 10,
+    'عشرين': 20, 'عشرون': 20,
+    'ثلاثين': 30, 'ثلاثون': 30, 'تلاتين': 30, 'تلاثين': 30, 'ثلثين': 30,
+    'اربعين': 40, 'اربعون': 40,
+    'خمسين': 50, 'خمسون': 50,
+    'ستين': 60, 'ستون': 60,
+    'سبعين': 70, 'سبعون': 70,
+    'ثمانين': 80, 'ثمانون': 80, 'ثمنين': 80, 'تمانين': 80, 'ثمانيين': 80,
+    'تسعين': 90, 'تسعون': 90,
+    'ميه': 100, 'مايه': 100, 'مائه': 100, 'ميت': 100, 'مئه': 100, 'ميا': 100, 'المايه': 100, 'الميه': 100, 'مية': 100
+  };
+  // سبعطعش، خمستعش، اربعتعشر، احدعش، اثنعش ...
+  var TKQ_TEEN = [[/^(احد|حد|احدا|ايحد|احدي)$/, 1], [/^(اثن|اثنا|اثني|ثن|ثنا|طن|اثنت|ثنت|اتن)$/, 2], [/^(ثلاث|ثلا|ثل|ثلط|تلاث|تلا|تل|ثلاثه|ثلث)$/, 3],
+    [/^(اربع|ربع|اربعه|اربعت)$/, 4], [/^(خمس|خمسه|خمست)$/, 5], [/^(ست|س|سد|سته|سيت)$/, 6], [/^(سبع|سبعه|سبعت)$/, 7],
+    [/^(ثمن|ثمان|ثماني|ثمانيه|تمن|ثمنت|ثمانت|تمانت|ثمنط)$/, 8], [/^(تسع|تسعه|تسعت)$/, 9]];
+  function tkqTeen(t){
+    var m = t.match(/^(.+?)(طعشر|طعش|تعشر|تعش|طاعش|عشر|عش)$/);
+    if (!m) return null;
+    for (var i = 0; i < TKQ_TEEN.length; i++) if (TKQ_TEEN[i][0].test(m[1])) return 10 + TKQ_TEEN[i][1];
+    return null;
+  }
+  function tkqWord(t){
+    if (/^\d+(\.\d+)?$/.test(t)) return +t;
+    if (Object.prototype.hasOwnProperty.call(TKQ_W, t)) return TKQ_W[t];
+    var n = tkqTeen(t);
+    if (n != null) return n;
+    if (/^ال/.test(t) && t.length > 3) { var a = tkqWord(t.slice(2)); if (a != null) return a; }
+    return null;
+  }
+  var TKQ_ABS = /^(غ|غائب|غايب|غياب|غايبه|غائبه|ما حضر|مو حاضر|ماحضر)$/;
+  var TKQ_NEXT = /^(التالي|تالي|بعده|البعده|عبور|اعبر|تخطي|تجاوز|فراغ|فارغ|اترك|اتركه|سكيب|الي بعده|اللي بعده)$/;
+  var TKQ_PREV = /^(رجوع|ارجع|السابق|سابق|الي قبله|اللي قبله|قبله|رجعني)$/;
+  var TKQ_STOP = /^(وقف|توقف|اوقف|خلاص|بس|انهاء|انهي|كافي|ستوب)$/;
+  // يرجع {v: رقم} أو {cmd: 'abs'|'next'|'prev'|'stop'} أو null
+  function tkqParse(text){
+    var s = tkqNorm(text);
+    if (!s) return null;
+    s = s.replace(/^(الدرجه|درجته|درجتها|درجه|الطالب|ياخذ|اخذ|اكتب|يستاهل|علامته|علامه)\s+/, '');
+    if (TKQ_ABS.test(s)) return { cmd: 'abs' };
+    if (TKQ_NEXT.test(s)) return { cmd: 'next' };
+    if (TKQ_PREV.test(s)) return { cmd: 'prev' };
+    if (TKQ_STOP.test(s)) return { cmd: 'stop' };
+    // «خمسة وثمانين من مية» أو «85 بالمية» → نوقف قبل «من»
+    s = s.replace(/\s(من|على|عل|بالميه|بالمايه|بالمائه|درجه|درجات)(\s.*)?$/, '').trim();
+    s = s.replace(/(\d)\s*(بالميه|%)$/, '$1');
+    var toks = s.split(' ').filter(Boolean);
+    if (!toks.length || toks.length > 6) return null;
+    var nums = [], half = 0;
+    for (var i = 0; i < toks.length; i++) {
+      var t = toks[i];
+      if (t === 'و') continue;
+      if (/^و?(نص|نصف|النص)$/.test(t)) { half = 0.5; continue; }
+      if (/^(فاصل|فاصله|بوينت|point)$/.test(t)) return null;
+      var v = tkqWord(t);
+      if (v == null && t.length > 1 && t.charAt(0) === 'و') v = tkqWord(t.slice(1));
+      if (v == null) return null;
+      nums.push(v);
+    }
+    if (!nums.length) return null;
+    var total;
+    if (nums.length === 1) total = nums[0];
+    else if (nums.length === 2 && nums[0] < 10 && nums[1] === 10) total = 10 + nums[0]; // خمسة عشر
+    else if (nums.every(function(n){ return n >= 0 && n <= 9 && Math.floor(n) === n; }) && toks.every(function(t){ return /^\d$/.test(t); })) total = +nums.join(''); // «8 5»
+    else {
+      // جمع مثل «خمسة وثمانين» أو «ثمانين وخمسة»: آحاد (أو عشرات بين 11 و19) + عشرات، بدون تكرار نفس المرتبة
+      var ones = 0, tens = 0, hund = 0, hasO = 0, hasT = 0, hasH = 0;
+      for (var j = 0; j < nums.length; j++) {
+        var n = nums[j];
+        if (n === 100) { if (hasH) return null; hund = 100; hasH = 1; }
+        else if (n >= 20 && n % 10 === 0 && n < 100) { if (hasT) return null; tens = n; hasT = 1; }
+        else if (n >= 0 && n < 20 && Math.floor(n) === n) { if (hasO) return null; ones = n; hasO = 1; }
+        else return null;
+      }
+      if (hasT && ones >= 10) return null;
+      total = hund + tens + ones;
+    }
+    total += half;
+    if (!(total >= 0) || total > 1000) return null;
+    return { v: total };
+  }
+  // ---- شاشة الإدخال السريع ----
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  var Q = null; // حالة الشاشة المفتوحة
+
+  function vib(ms){ try { if (navigator.vibrate) navigator.vibrate(ms); } catch (x) {} }
+  function maxNow(){ var m = +S.gMax; return m > 0 ? m : 100; }
+  function rows(){
+    return $$('.gr').filter(function(r){ return r.querySelector('.g-in'); }).map(function(r){
+      var inp = r.querySelector('.g-in'), nm = r.querySelector('.nm');
+      var name = nm ? (nm.firstChild && nm.firstChild.nodeType === 3 ? nm.firstChild.nodeValue : nm.textContent) : '';
+      return { inp: inp, name: String(name || '').trim() || (inp.getAttribute('aria-label') || '').replace(/^درجة\s*/, ''), pub: inp.dataset.pub || '' };
+    });
+  }
+  function okVal(v){
+    if (v === 'غ') return true;
+    if (!/^\d+(\.\d+)?$/.test(String(v))) return false;
+    var n = +v; return n >= 0 && n <= maxNow();
+  }
+  function canExtend(str){
+    if (str === '' ) return true;
+    if (str === '0') return false;
+    for (var d = 0; d <= 9; d++) if (+(str + d) <= maxNow()) return true;
+    return false;
+  }
+  function saveSilently(){
+    try { var o = collectGrades().out; if (Object.keys(o).length) LS.set(draftKey(S.pick), o); } catch (x) {}
+  }
+  function writeVal(r, v){
+    var inp = r.inp;
+    inp.value = v;
+    if (inp.dataset.tkauto === '1' && v !== inp.dataset.tkv) { delete inp.dataset.tkauto; inp.style.background = ''; inp.title = ''; }
+    try { validateGrade(inp); } catch (x) {}
+    try { inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); } catch (x) {}
+    saveSilently();
+  }
+
+  function el(id){ return document.getElementById(id); }
+  function render(){
+    if (!Q || !el('tkq')) return;
+    var L = Q.rows, i = Q.i;
+    if (i >= L.length) return renderDone();
+    var r = L[i];
+    var done = L.filter(function(x){ return x.inp.value.trim() !== ''; }).length;
+    el('tkqBar').style.width = Math.round(100 * done / L.length) + '%';
+    el('tkqPos').textContent = 'الطالب ' + (i + 1) + ' من ' + L.length;
+    el('tkqDone').textContent = 'مكتوبة: ' + done;
+    el('tkqName').textContent = r.name;
+    el('tkqPub').innerHTML = r.pub !== '' ? 'المنشورة سابقاً: <b>' + esc(r.pub) + '</b>' : '&nbsp;';
+    var v = Q.typed != null ? Q.typed : r.inp.value.trim();
+    var d = el('tkqVal');
+    d.textContent = v === '' ? '—' : v;
+    d.className = 'tkq-val' + (v === '' ? ' empty' : '') + (v !== '' && !okVal(v) ? ' bad' : '') + (Q.typed != null ? ' typing' : '');
+    el('tkqPrev').disabled = i === 0;
+    el('tkqMain').style.display = '';
+    el('tkqEnd').style.display = 'none';
+    var last = Q.last;
+    el('tkqLast').innerHTML = last ? 'آخر درجة: ' + esc(last.name) + ' ← <b>' + esc(last.v === '' ? 'فارغة' : last.v) + '</b> <button class="btn sm" onclick="A.tkqGo(' + last.i + ')">تصحيح</button>' : '&nbsp;';
+    micUI();
+  }
+  function renderDone(){
+    stopMic(true);
+    var L = Q.rows, filled = L.filter(function(x){ return x.inp.value.trim() !== ''; }).length;
+    el('tkqBar').style.width = Math.round(100 * filled / L.length) + '%';
+    el('tkqMain').style.display = 'none';
+    var e = el('tkqEnd'); e.style.display = '';
+    e.innerHTML = '<div class="tkq-ok">' + icon('check') + '</div>' +
+      '<h3 style="margin:6px 0">خلصت الشعبة</h3>' +
+      '<p style="margin:4px 0">مكتوبة <b>' + filled + '</b> من ' + L.length + ' درجة' + (L.length - filled ? '، و' + (L.length - filled) + ' فارغة' : '') + '.</p>' +
+      '<p class="small muted" style="margin:4px 0 14px">الدرجات صارت بالقائمة ومحفوظة كمسودة بالموبايل. ما وصلت لأولياء الأمور بعد.</p>' +
+      '<button class="btn pri block" onclick="A.tkqPublish()">' + icon('upload', 'sm') + 'نشر لأولياء الأمور</button>' +
+      '<button class="btn block" style="margin-top:8px" onclick="A.tkqClose()">رجوع للقائمة ومراجعتها</button>' +
+      '<button class="btn block" style="margin-top:8px" onclick="A.tkqGo(0)">من أول طالب</button>';
+  }
+  function commit(adv){
+    if (!Q) return;
+    var r = Q.rows[Q.i];
+    if (!r) return;
+    if (Q.typed != null) {
+      if (Q.typed !== '' && !okVal(Q.typed)) { vib(80); toast('الدرجة لازم تكون من 0 إلى ' + maxNow(), 'bad'); return false; }
+      writeVal(r, Q.typed);
+      Q.last = { i: Q.i, name: r.name, v: Q.typed };
+    }
+    Q.typed = null;
+    if (adv) Q.i++;
+    render();
+    return true;
+  }
+  A.tkqKey = function(k){
+    if (!Q) return;
+    if (Q.listening) stopMic(); // الكتابة باليد توقف الصوت
+    vib(12);
+    var r = Q.rows[Q.i]; if (!r) return;
+    var t = Q.typed != null ? Q.typed : '';
+    if (k === 'del') { Q.typed = t.slice(0, -1); render(); return; }
+    if (k === 'abs') { Q.typed = 'غ'; commit(true); return; }
+    if (t === 'غ') t = '';
+    var n = t + k;
+    if (+n > maxNow() || n.length > 3) { vib(80); return; }
+    Q.typed = n;
+    if (Q.auto && !canExtend(n)) { commit(true); return; }
+    render();
+  };
+  A.tkqNext = function(){ if (commit(true) === false) return; };
+  A.tkqPrevious = function(){ if (!Q || Q.i === 0) return; if (commit(false) === false) return; Q.i--; render(); };
+  A.tkqGo = function(i){ if (!Q) return; Q.typed = null; Q.i = Math.max(0, Math.min(i, Q.rows.length - 1)); render(); };
+  A.tkqClear = function(){ if (!Q) return; var r = Q.rows[Q.i]; if (!r) return; Q.typed = null; writeVal(r, ''); Q.last = { i: Q.i, name: r.name, v: '' }; render(); };
+  A.tkqAuto = function(on){ if (!Q) return; Q.auto = !!on; LS.set('tkq_auto', on ? 1 : 0); };
+  A.tkqClose = function(){ stopMic(true); A.closeModal(); setTimeout(function(){ var b = $('#pubBtn'); var g = $('.gr'); if (g && g.scrollIntoView) g.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 350); };
+  A.tkqPublish = function(){ stopMic(true); A.closeModal(); setTimeout(function(){ if (typeof A.publishGrades === 'function') A.publishGrades(); }, 450); };
+
+  // ---- الصوت ----
+  var LANGS = ['ar-IQ', 'ar-SA', 'ar'];
+  function micUI(){
+    var b = el('tkqMic'); if (!b) return;
+    b.classList.toggle('on', !!(Q && Q.listening));
+    b.innerHTML = (Q && Q.listening) ? '<span class="tkq-dot"></span>وقّف الصوت' : micIcon() + 'احجي الدرجات';
+  }
+  function micIcon(){ return '<svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>'; }
+  function say(msg, cls){ var s = el('tkqSay'); if (s) { s.textContent = msg || ''; s.className = 'tkq-say' + (cls ? ' ' + cls : ''); } }
+  function listen(){
+    if (!Q || !Q.listening || Q.flash || !SR) return;
+    if (Q.i >= Q.rows.length) { stopMic(true); return; }
+    try { if (Q.rec) { Q.rec.onend = null; Q.rec.onresult = null; Q.rec.onerror = null; Q.rec.abort(); } } catch (x) {}
+    var rec = new SR();
+    rec.lang = LANGS[Q.lang || 0];
+    rec.interimResults = false;
+    rec.continuous = false;
+    rec.maxAlternatives = 5;
+    var got = false;
+    rec.onresult = function(ev){
+      got = true;
+      var res = ev.results[ev.results.length - 1], alts = [], parsed = null, heard = '';
+      for (var a = 0; a < res.length; a++) alts.push(res[a].transcript);
+      heard = alts[0] || '';
+      for (var b = 0; b < alts.length && !parsed; b++) {
+        var p = tkqParse(alts[b]);
+        if (p && (p.cmd || okVal(String(p.v)))) parsed = p;
+      }
+      onHeard(parsed, heard);
+    };
+    rec.onerror = function(ev){
+      var e = ev && ev.error;
+      if (e === 'no-speech' || e === 'aborted') return;
+      if (e === 'language-not-supported' && (Q.lang || 0) < LANGS.length - 1) { Q.lang = (Q.lang || 0) + 1; return; }
+      got = true;
+      if (e === 'not-allowed' || e === 'service-not-allowed') { stopMic(true); say('المايكروفون ممنوع. اسمح للتطبيق يستخدم المايكروفون من إعدادات الموبايل، وارجع اضغط «احجي الدرجات».', 'bad'); return; }
+      if (e === 'network') { stopMic(true); say('الصوت يحتاج إنترنت. تأكد من الإنترنت وارجع اضغط «احجي الدرجات»، أو اكتب باللوحة.', 'bad'); return; }
+      if (e === 'audio-capture') { stopMic(true); say('ما گدرت أفتح المايكروفون. سكّر أي تطبيق ثاني يستخدمه وجرّب مرة ثانية.', 'bad'); return; }
+      stopMic(true); say('توقف الصوت. اضغط «احجي الدرجات» حتى يرجع.', 'bad');
+    };
+    rec.onend = function(){
+      if (!Q || !Q.listening || Q.flash) return;
+      if (!got) { Q.quiet = (Q.quiet || 0) + 1; if (Q.quiet >= 4) { stopMic(true); say('ما سمعت شي، فوقّفت الصوت. اضغط «احجي الدرجات» من تريد ترجع.'); return; } }
+      setTimeout(listen, 150);
+    };
+    Q.rec = rec;
+    try { rec.start(); say('🎤 احجي درجة «' + Q.rows[Q.i].name + '»'); }
+    catch (x) { setTimeout(listen, 400); }
+  }
+  function onHeard(p, heard){
+    if (!Q) return;
+    Q.quiet = 0;
+    if (!p) { vib(80); say('ما فهمت «' + heard + '». عيد الدرجة بس، مثلاً «خمسة وثمانين».', 'bad'); return; }
+    if (p.cmd === 'stop') { stopMic(true); say('وقّفت الصوت.'); return; }
+    if (p.cmd === 'next') { Q.typed = null; Q.i++; render(); return; }
+    if (p.cmd === 'prev') { Q.typed = null; if (Q.i > 0) Q.i--; render(); return; }
+    var v = p.cmd === 'abs' ? 'غ' : String(p.v);
+    var r = Q.rows[Q.i];
+    Q.typed = null;
+    writeVal(r, v);
+    Q.last = { i: Q.i, name: r.name, v: v };
+    flash(r.name, v, Q.i);
+  }
+  function flash(name, v, i){
+    Q.flash = true;
+    var f = el('tkqFlash');
+    f.innerHTML = '<div class="tkq-fn">' + esc(name) + '</div><div class="tkq-fv">' + esc(v) + '</div>' +
+      '<button class="btn" onclick="A.tkqUndo(' + i + ')">' + icon('edit', 'sm') + 'غلط، صحّحها</button>';
+    f.style.display = 'flex';
+    vib(25);
+    Q.ft = setTimeout(function(){
+      if (!Q) return;
+      f.style.display = 'none'; Q.flash = false; Q.i = i + 1; render();
+      if (Q.listening) setTimeout(listen, 120);
+    }, 1100);
+  }
+  A.tkqUndo = function(i){
+    if (!Q) return;
+    clearTimeout(Q.ft); Q.flash = false;
+    var f = el('tkqFlash'); if (f) f.style.display = 'none';
+    stopMic(true);
+    Q.i = i; Q.typed = null; render();
+    say('اكتب الدرجة الصحيحة باللوحة، أو اضغط «احجي الدرجات» وعيدها.');
+  };
+  function stopMic(quietly){
+    if (!Q) return;
+    Q.listening = false;
+    try { if (Q.rec) { Q.rec.onend = null; Q.rec.onresult = null; Q.rec.onerror = null; Q.rec.abort(); } } catch (x) {}
+    Q.rec = null;
+    if (Q.flash) { clearTimeout(Q.ft); Q.flash = false; var f = el('tkqFlash'); if (f) f.style.display = 'none'; Q.i++; }
+    micUI();
+    if (!quietly) say('وقّفت الصوت. تكدر تكمل باللوحة.');
+  }
+  A.tkqMic = function(){
+    if (!Q || !SR) return;
+    if (Q.listening) { stopMic(); return; }
+    if (Q.typed != null) { if (commit(false) === false) return; }
+    if (Q.i >= Q.rows.length) Q.i = 0;
+    Q.listening = true; Q.quiet = 0;
+    micUI();
+    listen();
+  };
+
+  function onKey(e){
+    if (!Q || !el('tkq')) return;
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    var k = e.key;
+    if (/^[0-9٠-٩]$/.test(k)) { A.tkqKey(String(toEn ? toEn(k) : k)); e.preventDefault(); }
+    else if (k === 'Backspace') { A.tkqKey('del'); e.preventDefault(); }
+    else if (k === 'Enter') { A.tkqNext(); e.preventDefault(); }
+    else if (k === 'ArrowUp') { A.tkqPrevious(); e.preventDefault(); }
+  }
+
+  A.tkqOpen = function(){
+    var L = rows();
+    if (!L.length) return toast('ما أكو طلاب بهذي الشعبة', 'bad');
+    var p = S.pick || {};
+    var start = 0;
+    for (var k = 0; k < L.length; k++) if (L[k].inp.value.trim() === '') { start = k; break; }
+    Q = { rows: L, i: start, typed: null, last: null, auto: LS.get('tkq_auto', 1) !== 0, listening: false, lang: 0 };
+    var key = function(k, lab, cls){ return '<button class="tkq-k' + (cls ? ' ' + cls : '') + '" onclick="A.tkqKey(\'' + k + '\')">' + lab + '</button>'; };
+    openModal(esc(p.subj || '') + ' · ' + esc(p.exam || ''),
+      '<div id="tkq">' +
+        '<div class="tkq-bar"><i id="tkqBar"></i></div>' +
+        '<div class="tkq-top"><span id="tkqPos"></span><span id="tkqDone"></span></div>' +
+        '<div id="tkqMain">' +
+          '<div class="tkq-name" id="tkqName"></div>' +
+          '<div class="tkq-pub" id="tkqPub"></div>' +
+          '<div class="tkq-val" id="tkqVal">—</div>' +
+          '<div class="tkq-say" id="tkqSay"></div>' +
+          '<div class="tkq-pad" dir="ltr">' +
+            key('1', '1') + key('2', '2') + key('3', '3') +
+            key('4', '4') + key('5', '5') + key('6', '6') +
+            key('7', '7') + key('8', '8') + key('9', '9') +
+            key('abs', 'غ', 'abs') + key('0', '0') + key('del', '⌫', 'del') +
+          '</div>' +
+          '<div class="tkq-nav">' +
+            '<button class="btn" id="tkqPrev" onclick="A.tkqPrevious()">' + icon('chev', 'sm').replace('m15 6-6 6 6 6', 'm9 6 6 6-6 6') + 'السابق</button>' +
+            '<button class="btn pri" onclick="A.tkqNext()">التالي' + icon('chev', 'sm') + '</button>' +
+          '</div>' +
+          (SR ? '<button class="btn block tkq-mic" id="tkqMic" onclick="A.tkqMic()"></button>' : '') +
+          '<div class="tkq-last" id="tkqLast"></div>' +
+          '<div class="tkq-opts">' +
+            '<label><input type="checkbox" ' + (Q.auto ? 'checked' : '') + ' onchange="A.tkqAuto(this.checked)"> ينتقل وحده بعد الرقمين</label>' +
+            '<button class="btn sm" onclick="A.tkqClear()">مسح درجة هذا الطالب</button>' +
+          '</div>' +
+          (SR ? '<p class="tkq-help">بالصوت: احجي الدرجة بس، بدون الاسم، مثل «خمسة وثمانين» أو «مية». «غائب» تكتب غ، «التالي» يعبر الطالب، «رجوع» للي قبله، «وقف» يوقف الصوت. الأحسن بمكان هادئ، ويحتاج إنترنت.</p>' : '') +
+        '</div>' +
+        '<div id="tkqEnd" style="display:none;text-align:center"></div>' +
+        '<div class="tkq-flash" id="tkqFlash" style="display:none"></div>' +
+      '</div>');
+    var md = document.querySelector('#modal .md'); if (md) md.classList.add('tkqm');
+    render();
+  };
+
+  // تنظيف عند غلق النافذة (زر X أو زر الرجوع)
+  if (typeof hideModal === 'function') {
+    var _hm = hideModal;
+    hideModal = function(){
+      var had = !!document.getElementById('tkq');
+      var r = _hm.apply(this, arguments);
+      if (had && !document.getElementById('tkq') && Q) {
+        stopMic(true); clearTimeout(Q.ft);
+        var n = Q.rows.filter(function(x){ return x.inp.value.trim() !== ''; }).length;
+        Q = null;
+        if (n) setTimeout(function(){ toast('الدرجات بالقائمة ومحفوظة كمسودة. راجعها واضغط «نشر لأولياء الأمور».', 'ok'); }, 250);
+      }
+      return r;
+    };
+  }
+  document.addEventListener('keydown', onKey);
+
+  // زر الدخول فوق قائمة الطلاب بالإدخال السريع
+  function addBtn(c){
+    if (S.gtab && S.gtab !== 'quick') return;
+    var first = (c || document).querySelector('.gr .g-in');
+    if (!first) return;
+    var card = first.closest('.card'); if (!card || document.getElementById('tkqStart')) return;
+    var d = document.createElement('button');
+    d.id = 'tkqStart'; d.type = 'button'; d.className = 'tkq-start';
+    d.setAttribute('onclick', 'A.tkqOpen()');
+    d.innerHTML = '<span class="tkq-si">' + micIcon().replace('class="ic sm"', 'class="ic"') + '</span>' +
+      '<span class="tkq-st"><b>إدخال سريع: لوحة أرقام وصوت</b><small>يطلع اسم كل طالب كبير، تكتب الدرجة أو تحجيها' + (SR ? '' : '') + ' وينتقل للي بعده وحده</small></span>';
+    card.parentNode.insertBefore(d, card);
+  }
+  function wrapG(o){
+    if (!o || typeof o.grades !== 'function' || o.grades.__tkq) return;
+    var g0 = o.grades;
+    o.grades = async function(c){ var r = await g0.apply(this, arguments); try { addBtn(c); } catch (x) {} return r; };
+    o.grades.__tkq = 1;
+  }
+  wrapG(ADM); if (typeof TCH === 'object') wrapG(TCH);
+
+  var css = document.createElement('style');
+  css.textContent =
+    '.tkq-start{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 12px;padding:12px 14px;border:0;border-radius:14px;background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;text-align:right;cursor:pointer;font:inherit;box-shadow:var(--shadow)}' +
+    '.tkq-start:active{transform:scale(.99)}.tkq-si{flex:none;width:44px;height:44px;border-radius:12px;background:rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center}' +
+    '.tkq-st{display:flex;flex-direction:column;gap:2px}.tkq-st b{font-size:16px}.tkq-st small{font-size:12.5px;opacity:.9;line-height:1.5}' +
+    '#modal .md.tkqm{max-height:100vh;max-height:100dvh;height:100dvh;border-radius:0}' +
+    '@media (min-width:700px){#modal .md.tkqm{height:auto;max-height:96vh;border-radius:22px}}' +
+    '#tkq{position:relative;padding-bottom:6px}' +
+    '.tkq-bar{height:6px;border-radius:6px;background:var(--soft);overflow:hidden;margin:4px 0 6px}.tkq-bar i{display:block;height:100%;width:0;background:var(--ok);transition:width .25s}' +
+    '.tkq-top{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);font-weight:700}' +
+    '.tkq-name{font-size:26px;font-weight:800;text-align:center;margin:10px 0 2px;line-height:1.35;min-height:35px}' +
+    '.tkq-pub{text-align:center;font-size:13px;color:var(--mut);min-height:18px}' +
+    '.tkq-val{margin:8px auto 4px;max-width:220px;text-align:center;font-size:52px;font-weight:800;line-height:1.15;padding:4px 0;border-radius:16px;background:var(--soft);color:var(--ink);direction:ltr;border:2px solid transparent}' +
+    '.tkq-val.empty{color:var(--mut)}.tkq-val.typing{border-color:var(--pri2)}.tkq-val.bad{color:var(--bad);border-color:var(--bad)}' +
+    '.tkq-say{text-align:center;font-size:13.5px;min-height:20px;margin:4px 0 6px;color:var(--pri2);font-weight:700}.tkq-say.bad{color:var(--bad)}' +
+    '.tkq-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0}' +
+    '.tkq-k{height:56px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);font-size:26px;font-weight:800;color:var(--ink);cursor:pointer;font-family:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}' +
+    '.tkq-k:active{background:var(--soft);transform:scale(.97)}.tkq-k.abs{color:var(--bad);font-size:22px}.tkq-k.del{font-size:22px}' +
+    '.tkq-nav{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin-top:4px}.tkq-nav .btn{min-height:50px;font-size:16px}' +
+    '.tkq-mic{margin-top:8px;min-height:50px;font-size:16px;border-color:var(--pri2);color:var(--pri2)}' +
+    '.tkq-mic.on{background:var(--bad);border-color:var(--bad);color:#fff}' +
+    '.tkq-dot{width:10px;height:10px;border-radius:50%;background:#fff;animation:tkqp 1s infinite}@keyframes tkqp{50%{opacity:.25}}' +
+    '.tkq-last{text-align:center;font-size:13.5px;margin-top:8px;min-height:34px}.tkq-last .btn{min-height:30px;padding:3px 10px;font-size:13px;margin-inline-start:6px}' +
+    '.tkq-opts{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;margin-top:4px}.tkq-opts label{display:flex;align-items:center;gap:6px}' +
+    '.tkq-help{font-size:12.5px;color:var(--mut);line-height:1.7;margin:10px 0 0}' +
+    '.tkq-flash{position:absolute;inset:0;z-index:3;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--card);text-align:center}' +
+    '.tkq-fn{font-size:22px;font-weight:800}.tkq-fv{font-size:96px;font-weight:800;color:var(--ok);line-height:1}' +
+    '.tkq-ok{width:64px;height:64px;margin:16px auto 0;border-radius:50%;background:var(--okbg);color:var(--ok);display:flex;align-items:center;justify-content:center}';
+  document.head.appendChild(css);
+  window.TKQ = { parse: tkqParse, norm: tkqNorm, canExtend: canExtend };
+})();
+
 boot(); </script> </body> </html> 
