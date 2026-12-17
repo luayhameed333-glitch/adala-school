@@ -4874,9 +4874,9 @@ A.bhKind = k => {
       return '<tr><td>' + (n + 1) + '</td><td style="white-space:nowrap">' + esc(r.s.name) + '</td>' +
         C.cols.map(function(x){ return '<td class="c">' + esc(cellV(r.g[safeKey(x)])) + '</td>'; }).join('') + '</tr>';
     }).join('');
-    var css = '<style>#print .tkbk table{font-size:9.5pt;table-layout:auto}#print .tkbk th{font-size:8.5pt;text-align:center;vertical-align:middle;padding:1.2mm 1mm;line-height:1.25}#print .tkbk td{padding:1.2mm 1.4mm}#print .tkbk td.c{text-align:center;min-width:11mm}#print .tkbk tr{break-inside:avoid;page-break-inside:avoid}#print .tkbk thead{display:table-header-group}</style>';
-    printDoc(css + '<div class="plist tkbk">' + docHead('سجل المدرس') + '<p><b>المادة: ' + esc(p.subj) + '</b></p>' +
-      '<p>' + esc(clsName(p.cls)) + ' / ' + esc(p.sec) + ' · المدرس: ' + esc(myName()) + '</p>' +
+    var css = '<style>#print .tkbk table{font-size:9.5pt;table-layout:auto}#print .tkbk th{font-size:8.5pt;text-align:center;vertical-align:middle;padding:1.2mm 1mm;line-height:1.25}#print .tkbk td{padding:1.2mm 1.4mm}#print .tkbk td.c{text-align:center;min-width:11mm}#print .tkbk tr{break-inside:avoid;page-break-inside:avoid}#print .tkbk thead{display:table-header-group}#print .tkbk .dh{align-items:center}#print .tkbk .dh>div{display:flex;flex-direction:column;gap:1mm;line-height:1.35}#print .tkbk .dh b{display:block;font-size:13pt;color:#0b4f33}#print .tkbk .dh small{display:block;font-size:9.5pt;color:#555}#print .tkbk .dt{text-align:center;margin:2mm 0 1mm;line-height:1.3}#print .tkbk p.ti{text-align:center;margin:0 0 3mm;line-height:1.5}</style>';
+    printDoc(css + '<div class="plist tkbk">' + docHead('سجل المدرس') +
+      '<p class="ti"><b>المادة: ' + esc(p.subj) + '</b> · ' + esc(clsName(p.cls)) + ' / ' + esc(p.sec) + ' · المدرس: ' + esc(myName()) + '</p>' +
       '<table>' + head + '<tbody>' + body + '</tbody></table></div>');
   };
 
