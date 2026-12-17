@@ -4143,4 +4143,88 @@ A.bhKind = k => {
     toast('تم نسخ الرابط');
   };
 })();
+
+/* ---------- طلاب مضافين من مدرسة انحذفت من المنصة: ينشالون من قائمة «طلاب في مدارس أخرى» ---------- */
+(function(){
+  function live(c){
+    return new Promise(function(done){
+      var t = setTimeout(function(){ done('unknown'); }, 5000);
+      try {
+        var u = 'https://firestore.googleapis.com/v1/projects/' + CENTER_CONFIG.projectId +
+          '/databases/(default)/documents/schools/' + encodeURIComponent(c) +
+          '?key=' + encodeURIComponent(CENTER_CONFIG.apiKey) + '&mask.fieldPaths=deleted';
+        fetch(u, { cache: 'no-store' }).then(function(r){
+          if (r.status === 404) { clearTimeout(t); return done('gone'); }
+          if (!r.ok) { clearTimeout(t); return done('unknown'); }
+          return r.json().then(function(j){
+            clearTimeout(t);
+            var f = (j && j.fields) || {};
+            done(f.deleted && f.deleted.booleanValue === true ? 'gone' : 'ok');
+          });
+        }).catch(function(){ clearTimeout(t); done('unknown'); });
+      } catch (e) { clearTimeout(t); done('unknown'); }
+    });
+  }
+  function builtin(c){ return !c || c === 'adala' || c === '1' || !!SCHOOLS[c]; }
+  function drop(c){
+    var all = LS.get(ALL_KIDS, []) || [];
+    var gone = all.filter(function(k){ return k && k.school === c; });
+    if (!gone.length) return [];
+    LS.set(ALL_KIDS, all.filter(function(k){ return !(k && k.school === c); }));
+    if (c !== SCHOOL_CODE) {
+      try { localStorage.removeItem('tk_cfg_' + c); localStorage.removeItem('tk_name_' + c); localStorage.removeItem('tk_live_' + c); } catch (e) {}
+    }
+    try {
+      document.querySelectorAll('button.kid').forEach(function(b){
+        var o = b.getAttribute('onclick') || '';
+        if (o.indexOf("A.goKid('" + c + "'") === 0) b.remove();
+      });
+      if (!document.querySelector('button.kid[onclick^="A.goKid("]')) {
+        document.querySelectorAll('.sec-t').forEach(function(s){ if (s.textContent.trim() === 'طلاب في مدارس أخرى') s.remove(); });
+      }
+    } catch (e) {}
+    return gone;
+  }
+  function note(list){
+    if (!list.length) return;
+    var n = list.map(function(k){ return k.name || ''; }).filter(Boolean).join('، ');
+    toast((list.length > 1 ? 'انشالوا من هذا الهاتف طلاب مدرسة انحذفت من المنصة' : 'انشال من هذا الهاتف طالب مدرسة انحذفت من المنصة') + (n ? ': ' + n : ''), 'bad');
+  }
+  var busy = false;
+  async function sweep(){
+    if (busy) return; busy = true;
+    try {
+      var all = LS.get(ALL_KIDS, []) || [];
+      var seen = {}, removed = [];
+      for (var i = 0; i < all.length; i++) {
+        var c = all[i] && all[i].school;
+        if (builtin(c) || c === SCHOOL_CODE || seen[c]) continue;
+        seen[c] = 1;
+        var k = 'tk_kidlive_' + c, last = 0;
+        try { last = +localStorage.getItem(k) || 0; } catch (e) {}
+        if (last && Date.now() - last < 3600000) continue;
+        var r = await live(c);
+        if (r === 'gone') { removed = removed.concat(drop(c)); try { localStorage.removeItem(k); } catch (e) {} }
+        else if (r === 'ok') { try { localStorage.setItem(k, String(Date.now())); } catch (e) {} }
+      }
+      note(removed);
+    } catch (e) {}
+    busy = false;
+  }
+  var _pg = VIEWS.parentGate;
+  VIEWS.parentGate = async function(){
+    var out = await _pg.apply(this, arguments);
+    setTimeout(sweep, 300);
+    return out;
+  };
+  var _go = A.goKid;
+  A.goKid = async function(c, code){
+    if (!builtin(c) && c !== SCHOOL_CODE) {
+      var r = await live(c);
+      if (r === 'gone') { note(drop(c)); return; }
+    }
+    return _go.apply(this, arguments);
+  };
+})();
+
 boot(); </script> </body> </html> 
