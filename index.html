@@ -3420,4 +3420,681 @@ A.bhKind = k => {
   } catch (e) {}
 })();
 
+/* ---------- بوابة المطور: لوحة المنصة (حالة المنصة، أرقام عامة، إعلان لكل المدارس، سجل الأحداث) ---------- */
+/* 17 كانون الأول: لؤي اختار 2 و3 و4 و5 من قائمة إضافات بوابة المطور.
+   - حالة المنصة: آخر تحديث بالكود، هل وصل github.io، هل tkamuledu.com نفس النسخة، وهل الإشعارات المركزية ترد. قراءة فقط وقت يفتحها المطور.
+   - أرقام عامة: من السجل المركزي + أرقام st الي تنشرها كل مدرسة (البلوك السابق) + عدد أولياء الأمور (stp، ينكتب هنا مرة باليوم لما يفتح المدير الإدارة).
+   - إعلان لكل المدارس: وثيقة وحدة بالمركز platform/announce، تطلع ببوابة الإدارة بكل مدرسة ويگدر المدير يسدها.
+   - سجل الأحداث: من السجل المركزي (إنشاء وحذف المدارس) + مجموعة events بالمركز للأحداث الثانية من اليوم وجاي.
+   الإعلان والسجل يحتاجون قواعد جديدة بالمشروع المركزي: زر «تفعيل» يدخل بحساب Google مالك tkamul-center مرة وحدة ويضيف قواعد جديدة بس (ما يغيّر القديمة)، ويحفظ القواعد السابقة للرجوع. */
+(function () {
+  var CC = (typeof CENTER_CONFIG !== 'undefined' && CENTER_CONFIG) || {};
+  var CPID = CC.projectId || 'tkamul-center';
+  var CDOCS = 'https://firestore.googleapis.com/v1/projects/' + CPID + '/databases/(default)/documents/';
+  var RULES_API = 'https://firebaserules.googleapis.com/v1/projects/' + CPID;
+  var GH = 'https://api.github.com/repos/luayhameed333-glitch/';
+  var BASES = { t: 'https://tkamuledu.com/', g: 'https://luayhameed333-glitch.github.io/adala-school/' };
+  var OAUTH_CLIENT = '1037696234482-6ft7bpjrd8rachdq0p0t1skcn6vmv0cf.apps.googleusercontent.com';
+  var OAUTH_REDIRECT = 'https://tkamuledu.com/setup.html';
+  var MARK = 'tkamul-devx v1';
+  var DAY = 864e5;
+
+  function lsGet(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  function h(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function q(s) { return document.querySelector(s); }
+  function fv(v) {
+    if (!v) return undefined;
+    if ('stringValue' in v) return v.stringValue;
+    if ('integerValue' in v) return +v.integerValue;
+    if ('doubleValue' in v) return v.doubleValue;
+    if ('booleanValue' in v) return v.booleanValue;
+    if ('timestampValue' in v) return Date.parse(v.timestampValue);
+    if ('nullValue' in v) return null;
+    if ('mapValue' in v) { var o = {}, f = v.mapValue.fields || {}; for (var k in f) o[k] = fv(f[k]); return o; }
+    if ('arrayValue' in v) return (v.arrayValue.values || []).map(fv);
+    return undefined;
+  }
+  function fieldsOf(doc) { var o = {}, f = (doc && doc.fields) || {}; for (var k in f) o[k] = fv(f[k]); return o; }
+  function tfetch(url, opt, ms) {
+    return Promise.race([fetch(url, opt), new Promise(function (_, rej) { setTimeout(function () { rej(new Error('timeout')); }, ms || 15000); })]);
+  }
+  function jget(url, ms) { return tfetch(url, { cache: 'no-store' }, ms).then(function (r) { if (!r.ok) { var e = new Error('http ' + r.status); e.status = r.status; throw e; } return r.json(); }); }
+  function safe(p) { return Promise.resolve(p).then(function (v) { return v; }, function () { return null; }); }
+  function ago(t) {
+    if (!t) return '';
+    var d = Date.now() - t;
+    if (d < 0) d = 0;
+    if (d < 120e3) return 'هسه';
+    if (d < 3600e3) return 'قبل ' + Math.round(d / 60e3) + ' دقيقة';
+    if (d < DAY) return 'قبل ' + Math.round(d / 3600e3) + ' ساعة';
+    return 'قبل ' + Math.max(1, Math.round(d / DAY)) + ' يوم';
+  }
+  function when(t) {
+    try { return new Date(t).toLocaleString('ar-IQ-u-nu-latn', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; }
+  }
+  function num(n) { try { return Number(n || 0).toLocaleString('en-US'); } catch (e) { return String(n || 0); } }
+  function rnd(n) { var a = new Uint8Array(n); crypto.getRandomValues(a); return Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
+  async function sha(t) {
+    var b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+    return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+  }
+  function bagDay() { try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' }); } catch (e) { return new Date().toISOString().slice(0, 10); } }
+  function row(k, v, tone) {
+    return '<div class="dxR"><span class="muted">' + k + '</span><b class="' + (tone ? 'dx-' + tone : '') + '">' + v + '</b></div>';
+  }
+  function note(t) { return '<p class="hint" style="margin:4px 0 8px">' + t + '</p>'; }
+  function busyBtn(btn, fn) {
+    if (typeof busy === 'function') return busy(btn, fn);
+    return Promise.resolve().then(fn).catch(function (e) { toast(String(e && e.message || e), 'bad'); });
+  }
+
+  /* ---- المركز: جلسة المطور (devsess) حتى القواعد تعرف إن هذا الجهاز دخل برمز المطور ---- */
+  async function sess() {
+    if (!S.devOk || !S.devH) throw new Error('nodev');
+    var c = await centerInit();
+    var u = c.auth && c.auth.currentUser;
+    if (!u) throw new Error('noauth');
+    var k = u.uid + '|' + String(S.devH).slice(0, 10);
+    var m = lsGet('tk_dx_sess', null);
+    if (m && m.k === k && Date.now() - m.at < 6 * 3600e3) return c;
+    await FB.fs.setDoc(FB.fs.doc(c.db, 'devsess', u.uid), { dk: S.devH, at: FB.fs.serverTimestamp() });
+    lsSet('tk_dx_sess', { k: k, at: Date.now() });
+    return c;
+  }
+  // القواعد الجديدة مفعّلة؟ (قراءة عامة لوثيقة الإعلان: 200 أو 404 = مفعّلة، 403 = لا)
+  var rulesMemo = null;
+  function rulesState(force) {
+    if (rulesMemo && !force && Date.now() - rulesMemo.t < 60e3) return Promise.resolve(rulesMemo);
+    return tfetch(CDOCS + 'platform/announce?key=' + encodeURIComponent(CC.apiKey || ''), { cache: 'no-store' }, 12000).then(function (r) {
+      if (r.status === 403) return { on: false };
+      if (r.status === 404) return { on: true, ann: null };
+      if (!r.ok) throw new Error('http ' + r.status);
+      return r.json().then(function (d) { return { on: true, ann: fieldsOf(d) }; });
+    }).then(function (x) { x.t = Date.now(); rulesMemo = x; return x; });
+  }
+  // رمز المطور الحالي مسجّل بالمركز؟ (الرمز الأصلي الموجود بالكود ما ينقبل للإعلان والسجل)
+  var keyMemo = null;
+  async function keyChanged() {
+    if (!S.devH || (typeof DEV_HASH !== 'undefined' && S.devH === DEV_HASH)) return false;
+    if (keyMemo && keyMemo.h === S.devH) return keyMemo.ok;
+    var d = await centerGet('devkeys', S.devH);
+    var ok = !!(d && !d.revoked);
+    keyMemo = { h: S.devH, ok: ok };
+    return ok;
+  }
+
+  /* ---- تسجيل حدث بالمركز (أفضل جهد، بدون أي رسالة للمستخدم) ---- */
+  function logEv(t, s, n, x, id) {
+    try {
+      if (typeof DEMO !== 'undefined' && DEMO) return;
+      centerInit().then(function (c) {
+        var d = { t: String(t).slice(0, 24), at: Date.now() };
+        if (s != null) d.s = String(s).slice(0, 16);
+        if (n != null) d.n = String(n).slice(0, 120);
+        if (x != null) d.x = String(x).slice(0, 300);
+        var ref = id ? FB.fs.doc(c.db, 'events', String(id).slice(0, 80)) : FB.fs.doc(FB.fs.collection(c.db, 'events'));
+        return FB.fs.setDoc(ref, d);
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  /* ---- 1) المدرسة: عدد أولياء الأمور الي دخلوا وفعّلوا الإشعارات (مرة باليوم) + كشف تغيير اسم المدرسة أو حساب المدير ---- */
+  function schoolDaily() {
+    try {
+      if (typeof DEMO !== 'undefined' && DEMO) return;
+      if (!FB || !FB.db || !FB.fs || !FB.fs.getCountFromServer || !S.me) return;
+      if (S.me.role !== 'admin' && S.me.role !== 'supervisor') return;
+      var code = String(typeof SCHOOL_CODE !== 'undefined' && SCHOOL_CODE || '');
+      // تغيير اسم المدرسة أو حساب المدير (يتسجل مرة وحدة لكل تغيير)
+      if (S.me.role === 'admin' && code && S.school) {
+        var sk = 'tk_dx_seen_' + code, was = lsGet(sk, null);
+        var now = { n: String(S.school.name || ''), a: String(S.school.adminUid || '') };
+        if (was && was.n && now.n && was.n !== now.n) {
+          sha(code + '|' + now.n).then(function (x) { logEv('name', code, now.n, was.n + ' ← ' + now.n, 'name_' + code + '_' + x.slice(0, 12)); });
+        }
+        if (was && was.a && now.a && was.a !== now.a) {
+          sha(code + '|' + now.a).then(function (x) { logEv('adm', code, now.n, 'تغيّر حساب مدير المدرسة', 'adm_' + code + '_' + x.slice(0, 12)); });
+        }
+        if (now.n) lsSet(sk, now);
+      }
+      var k = 'tk_stppub_' + (code || 'x');
+      if (Date.now() - lsGet(k, 0) < 20 * 3600e3) return;
+      lsSet(k, Date.now());
+      var fs = FB.fs, db = FB.db;
+      setTimeout(function () {
+        function cnt(f) { return fs.getCountFromServer(fs.query(fs.collection(db, 'students'), fs.where(f, '>', 0))).then(function (s) { return s.data().count; }); }
+        Promise.all([cnt('parent.first'), cnt('parent.push')]).then(function (r) {
+          return fs.updateDoc(fs.doc(db, 'config', 'school'), { stp: { pf: r[0], pp: r[1], at: Date.now() } });
+        }).catch(function () { lsSet(k, Date.now() - 18 * 3600e3); });
+      }, 9000);
+    } catch (e) {}
+  }
+  if (typeof VIEWS !== 'undefined' && VIEWS.admin) {
+    var _adm = VIEWS.admin;
+    VIEWS.admin = async function () {
+      var r = await _adm.apply(this, arguments);
+      schoolDaily();
+      return r;
+    };
+  }
+
+  /* ---- 2) المدرسة: إعلان إدارة المنصة أعلى بوابة الإدارة (يتسد بزر «تم») ---- */
+  function annFetch() {
+    var c = lsGet('tk_dx_ann', null);
+    if (c && Date.now() - c.t < 20 * 60e3) return Promise.resolve(c.d);
+    return tfetch(CDOCS + 'platform/announce?key=' + encodeURIComponent(CC.apiKey || ''), { cache: 'no-store' }, 12000).then(function (r) {
+      if (r.status === 404 || r.status === 403) return null;
+      if (!r.ok) throw new Error('http');
+      return r.json().then(fieldsOf);
+    }).then(function (d) { lsSet('tk_dx_ann', { t: Date.now(), d: d }); return d; });
+  }
+  function annShow(c) {
+    if (!c || !c.isConnected) return;
+    annFetch().then(function (d) {
+      if (!c.isConnected) return;
+      var old = c.querySelector('#dxAnnC'); if (old) old.remove();
+      if (!d || !d.on || !d.text || !d.id) return;
+      if (lsGet('tk_dx_annx', '') === d.id) return;
+      var el = document.createElement('div');
+      el.id = 'dxAnnC';
+      el.className = 'card';
+      el.style.cssText = 'border-inline-start:4px solid var(--pri,#2563eb);margin-bottom:10px';
+      el.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>' + (typeof icon === 'function' ? icon('bell', 'sm') : '') + ' من إدارة منصة تكامل</b>' +
+        '<small class="muted">' + h(when(d.at)) + '</small></div>' +
+        '<p style="margin:8px 0;white-space:pre-line;line-height:1.7">' + h(d.text) + '</p>' +
+        '<div class="btns"><button class="btn sm" id="dxAnnOk">تم</button></div>';
+      c.insertBefore(el, c.firstChild);
+      el.querySelector('#dxAnnOk').onclick = function () { lsSet('tk_dx_annx', d.id); el.remove(); };
+    }).catch(function () {});
+  }
+  if (typeof ADM !== 'undefined' && ADM && typeof ADM.home === 'function') {
+    var _home = ADM.home;
+    ADM.home = async function (c) {
+      var r = await _home.apply(this, arguments);
+      try { annShow(c); } catch (e) {}
+      return r;
+    };
+  }
+
+  /* ---- 3) بوابة المطور: لوحة المنصة ---- */
+  function css() {
+    if (q('#dx-css')) return;
+    var st = document.createElement('style'); st.id = 'dx-css';
+    st.textContent = '#dxBox details{border-bottom:1px solid var(--line,#e5e7eb)}#dxBox details:last-child{border-bottom:0}' +
+      '#dxBox summary{padding:12px 0;font-weight:700;cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center}' +
+      '#dxBox summary::-webkit-details-marker{display:none}#dxBox summary:after{content:"+";font-weight:700;opacity:.6}#dxBox details[open] summary:after{content:"−"}' +
+      '#dxBox .dxIn{padding:0 0 12px}#dxBox .dxR{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:6px 0;font-size:13px;border-top:1px dashed color-mix(in srgb,var(--line,#e5e7eb) 70%,transparent)}' +
+      '#dxBox .dxR:first-child{border-top:0}#dxBox .dxR b{text-align:end}#dxBox .dx-ok{color:var(--ok,#16a34a)}#dxBox .dx-bad{color:var(--bad,#dc2626)}#dxBox .dx-warn{color:#b45309}' +
+      '#dxBox .dxEv{display:flex;gap:10px;padding:7px 0;font-size:13px;border-top:1px dashed color-mix(in srgb,var(--line,#e5e7eb) 70%,transparent)}#dxBox .dxEv:first-child{border-top:0}' +
+      '#dxBox .dxEv small{flex:none;min-width:74px;opacity:.7}#dxBox textarea{width:100%;min-height:90px}';
+    document.head.appendChild(st);
+  }
+  var SECS = [['st', 'حالة المنصة'], ['nu', 'أرقام عامة'], ['an', 'إعلان لكل المدارس'], ['ev', 'سجل الأحداث']];
+  function insertBox() {
+    var mdb = q('#mdb');
+    if (!mdb || q('#dxBox') || !S.devOk) return;
+    css();
+    var wrap = document.createElement('div');
+    wrap.innerHTML = '<div class="sec-t">' + (typeof icon === 'function' ? icon('school', 'sm') : '') + 'لوحة المنصة</div>' +
+      '<div class="card" style="padding:0 12px" id="dxBox">' + SECS.map(function (s) {
+        return '<details data-k="' + s[0] + '"><summary>' + s[1] + '</summary><div class="dxIn" id="dx_' + s[0] + '"></div></details>';
+      }).join('') + '</div>';
+    while (wrap.lastChild) mdb.insertBefore(wrap.lastChild, mdb.firstChild);
+    q('#dxBox').querySelectorAll('details').forEach(function (d) {
+      d.addEventListener('toggle', function () { if (d.open && !d.dataset.done) { d.dataset.done = 1; load(d.dataset.k); } });
+    });
+    var want = S.dxOpen; S.dxOpen = null;
+    if (want) { var d = q('#dxBox details[data-k="' + want + '"]'); if (d) { d.open = true; setTimeout(function () { try { d.scrollIntoView({ block: 'start' }); } catch (e) {} }, 50); } }
+  }
+  function load(k) {
+    var f = { st: loadStatus, nu: loadNums, an: loadAnn, ev: loadEvents }[k];
+    var box = q('#dx_' + k);
+    if (!f || !box) return;
+    box.innerHTML = typeof loadingHTML === 'function' ? loadingHTML() : '...';
+    Promise.resolve().then(f).then(function (html) { if (box.isConnected) box.innerHTML = html; }).catch(function (e) {
+      if (box.isConnected) box.innerHTML = '<div class="alert bad">ما گدرت أحمّل هذا القسم: ' + h(e && e.message || e) + '</div>' + refreshBtn(k);
+    });
+  }
+  function refreshBtn(k) { return '<div class="btns" style="margin-top:8px"><button class="btn sm" onclick="A.dxReload(\'' + k + '\')">' + (typeof icon === 'function' ? icon('refresh', 'sm') : '') + 'تحديث</button></div>'; }
+  A.dxReload = function (k) { load(k); };
+
+  /* 3-أ) حالة المنصة */
+  async function pageHash(base) {
+    // نفس الموقع: بدون ?ck حتى عامل الخدمة ما يخزن نسخ زايدة (يحدّث نسخة index.html نفسها بس)
+    var same = base.indexOf(location.origin + '/') === 0;
+    var r = await tfetch(base + 'index.html' + (same ? '' : '?ck=' + Date.now()), { cache: 'no-store' }, 25000);
+    if (!r.ok) throw new Error('http ' + r.status);
+    return (await sha(await r.text())).slice(0, 12);
+  }
+  async function liveSrc() {
+    for (var f of ['.source-sha', 'mirror-sha.txt']) {
+      try {
+        var r = await tfetch(BASES.t + f + '?ck=' + Date.now(), { cache: 'no-store' }, 10000);
+        if (r.ok) { var t = (await r.text()).trim(); if (/^[0-9a-f]{7,40}$/.test(t)) return t; }
+      } catch (e) {}
+    }
+    return null;
+  }
+  async function pushPing() {
+    var t0 = Date.now();
+    var j = await jget(CENTER_PUSH_URL, 20000);
+    return { ms: Date.now() - t0, j: j || {} };
+  }
+  function pushHist(day, sent) {
+    var hst = lsGet('tk_dx_push', {});
+    if (typeof sent === 'number' && day) hst[day] = Math.max(hst[day] || 0, sent);
+    var keys = Object.keys(hst).sort().slice(-40), o = {};
+    keys.forEach(function (k) { o[k] = hst[k]; });
+    lsSet('tk_dx_push', o);
+    return o;
+  }
+  async function loadStatus() {
+    var r = await Promise.all([
+      safe(jget(GH + 'adala-school/commits/main', 15000)),
+      safe(jget(GH + 'adala-school/actions/runs?per_page=8', 15000)),
+      safe(pageHash(BASES.g)),
+      safe(pageHash(BASES.t)),
+      safe(liveSrc()),
+      safe(pushPing())
+    ]);
+    var main = r[0], runs = r[1], hg = r[2], ht = r[3], src = r[4], push = r[5];
+    var sha7 = main && main.sha ? main.sha.slice(0, 7) : '';
+    var out = '';
+    out += row('آخر تحديث بالكود', main ? h(ago(Date.parse(main.commit && main.commit.committer && main.commit.committer.date))) + ' · <span dir="ltr">' + h(sha7) + '</span>' : 'ما گدرت أقرا GitHub هسه', main ? '' : 'warn');
+    // github.io
+    var pg = runs && (runs.workflow_runs || []).find(function (w) { return /pages/i.test(w.name || ''); });
+    var gTxt, gTone;
+    if (!pg) { gTxt = hg ? 'شغّال' : 'ما گدرت أوصله'; gTone = hg ? '' : 'bad'; }
+    else if (pg.status !== 'completed') { gTxt = '⏳ دينشر هسه'; gTone = 'warn'; }
+    else if (pg.conclusion !== 'success') { gTxt = '✗ فشل آخر نشر (' + h(ago(Date.parse(pg.updated_at))) + ')'; gTone = 'bad'; }
+    else if (main && pg.head_sha === main.sha) { gTxt = '✓ عليه آخر تحديث'; gTone = 'ok'; }
+    else { gTxt = 'آخر نشر ' + h(ago(Date.parse(pg.updated_at))) + '، يمكن بعده ما وصل آخر تحديث'; gTone = 'warn'; }
+    out += row('github.io (التطبيق والـ APK)', gTxt, gTone);
+    // tkamuledu.com
+    var tTxt, tTone;
+    if (!ht) { tTxt = 'ما گدرت أوصله'; tTone = 'bad'; }
+    else if (hg && ht === hg) { tTxt = '✓ نفس نسخة github.io'; tTone = 'ok'; }
+    else if (hg) { tTxt = '✗ نسخة أقدم من github.io'; tTone = 'bad'; }
+    else { tTxt = 'شغّال'; tTone = ''; }
+    if (src) tTxt += '<br><small class="muted">منسوخ من <span dir="ltr">' + h(src.slice(0, 7)) + '</span>' + (sha7 && src.indexOf(sha7) === 0 ? ' (آخر تحديث)' : '') + '</small>';
+    out += row('tkamuledu.com', tTxt, tTone);
+    // الإشعارات المركزية
+    if (push) {
+      var day = bagDay(), sent = push.j && push.j.day === day ? +push.j.sent || 0 : 0;
+      pushHist(day, sent);
+      out += row('الإشعارات المركزية', '✓ تعمل (ردّت خلال ' + (push.ms / 1000).toFixed(1) + ' ثانية)<br><small class="muted">اليوم انرسل ' + num(sent) + '</small>', 'ok');
+    } else {
+      out += row('الإشعارات المركزية', '✗ ما ترد هسه', 'bad');
+    }
+    var tips = '';
+    if (ht && hg && ht !== hg) tips += note('حتى توصل النسخة الجديدة لـ tkamuledu.com: من GitHub افتح مستودع tkamuledu ← Actions ← sync-and-deploy ← Run workflow، وفعّل «انشر حتى لو لم يتغير شيء».');
+    tips += note('المدارس الي عدها مركز إشعارات خاص ترسل من مشروعها، فإشعاراتها ما تنحسب هنا.');
+    return out + tips + refreshBtn('st');
+  }
+
+  /* 3-ب) أرقام عامة */
+  function registry() {
+    var out = [];
+    function page(tok) {
+      var u = CDOCS + 'schools?key=' + encodeURIComponent(CC.apiKey || '') + '&pageSize=300' +
+        '&mask.fieldPaths=name&mask.fieldPaths=at&mask.fieldPaths=deleted&mask.fieldPaths=delAt&mask.fieldPaths=cfg.projectId&mask.fieldPaths=cfg.apiKey' +
+        (tok ? '&pageToken=' + encodeURIComponent(tok) : '');
+      return jget(u, 20000).then(function (j) {
+        (j.documents || []).forEach(function (d) {
+          var f = fieldsOf(d);
+          out.push({ code: d.name.split('/').pop(), name: f.name || '', at: f.at || Date.parse(d.createTime) || 0, deleted: !!f.deleted, delAt: f.delAt || 0, cfg: f.cfg || {} });
+        });
+        return j.nextPageToken ? page(j.nextPageToken) : out;
+      });
+    }
+    return page('');
+  }
+  function probeCache() {
+    try { var c = JSON.parse(sessionStorage.getItem('tk_dev_probe_v1') || 'null'); return c && c.d ? c.d : null; } catch (e) { return null; }
+  }
+  async function pool(items, n, fn) {
+    var res = new Array(items.length), i = 0;
+    async function w() { while (i < items.length) { var k = i++; res[k] = await safe(fn(items[k])); } }
+    var ws = []; for (var j = 0; j < Math.min(n, items.length); j++) ws.push(w());
+    await Promise.all(ws);
+    return res;
+  }
+  function parentsOf(s) {
+    var c = s.cfg || {};
+    if (!c.projectId || !c.apiKey) return Promise.resolve(null);
+    return jget('https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(c.projectId) + '/databases/(default)/documents/config/school?key=' +
+      encodeURIComponent(c.apiKey) + '&mask.fieldPaths=stp', 12000).then(function (d) { return fieldsOf(d).stp || null; });
+  }
+  async function loadNums() {
+    var reg = await registry();
+    var live = reg.filter(function (s) { return !s.deleted; });
+    // قائمة المدارس مع إعداداتها: من فحص البلوك السابق إذا موجود، وإلا من السجل + العدالة
+    var cache = probeCache();
+    if (!cache) { await new Promise(function (r) { setTimeout(r, 4000); }); cache = probeCache(); }
+    var list = cache ? cache.filter(function (x) { return x && x.s && !x.s.deleted; }) : live.map(function (s) { return { s: s, p: null }; });
+    if (!cache && typeof SCHOOLS !== 'undefined' && SCHOOLS.adala && !list.some(function (x) { return x.s.code === '1'; })) list.unshift({ s: { code: '1', name: 'العدالة', cfg: SCHOOLS.adala }, p: null });
+    var nSchools = live.length + (live.some(function (s) { return s.code === '1'; }) ? 0 : 1);
+    var stu = 0, stf = 0, rep = 0, oldest = 0;
+    list.forEach(function (x) {
+      var st = x.p && x.p.st;
+      if (st && typeof st.stu === 'number') { stu += st.stu; stf += st.stf || 0; rep++; if (!oldest || st.at < oldest) oldest = st.at; }
+    });
+    var par = await pool(list.map(function (x) { return x.s; }), 6, parentsOf);
+    var pf = 0, pp = 0, prep = 0;
+    par.forEach(function (p) { if (p && typeof p.pf === 'number') { pf += p.pf; pp += p.pp || 0; prep++; } });
+    // أكواد الطلاب بالمركز (بعد التفعيل فقط)
+    var codes = null;
+    try {
+      var rs = await rulesState();
+      if (rs.on && await keyChanged()) {
+        var c = await sess();
+        codes = (await FB.fs.getCountFromServer(FB.fs.collection(c.db, 'codes'))).data().count;
+      }
+    } catch (e) { codes = null; }
+    // الإشعارات
+    var push = await safe(pushPing());
+    var day = bagDay(), today = push && push.j && push.j.day === day ? +push.j.sent || 0 : null;
+    var hst = pushHist(day, today == null ? undefined : today);
+    var wk = 0, wd = 0;
+    for (var i = 0; i < 7; i++) { var dk = new Date(Date.now() - i * DAY).toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' }); if (dk in hst) { wk += hst[dk]; wd++; } }
+    var total = list.length, out = '';
+    out += row('المدارس على المنصة', num(nSchools) + ' <small class="muted">بالضبط</small>');
+    out += row('الطلاب', rep ? num(stu) + ' <small class="muted">من ' + rep + ' مدرسة</small>' : '—');
+    out += row('الكادر (مدرسين ومشرفين)', rep ? num(stf) + ' <small class="muted">من ' + rep + ' مدرسة</small>' : '—');
+    out += row('أولياء أمور دخلوا التطبيق', prep ? num(pf) + ' <small class="muted">من ' + prep + ' مدرسة</small>' : 'يبدأ ينحسب من اليوم');
+    out += row('منهم فعّلوا الإشعارات', prep ? num(pp) : '—');
+    if (codes != null) out += row('أكواد طلاب مسجّلة بالمركز', num(codes) + ' <small class="muted">تقريبي</small>');
+    out += row('إشعارات اليوم', today == null ? 'ما گدرت أقرا الرقم' : num(today) + ' <small class="muted">بالضبط</small>');
+    out += row('إشعارات آخر 7 أيام', wd ? num(wk) + ' <small class="muted">من ' + wd + (wd === 1 ? ' يوم' : ' أيام') + ' فتحت بيها اللوحة</small>' : '—');
+    var miss = total - rep;
+    out += note('الطلاب والكادر وأولياء الأمور: كل مدرسة ترسل أرقامها مرة باليوم لما يفتح مديرها الإدارة' + (oldest ? '، أقدم رقم ' + h(ago(oldest)) : '') + '.' +
+      (miss > 0 ? ' ' + miss + ' مدرسة بعد ما وصل رقمها.' : '') + ' الإشعارات من المركز العام فقط، والأسبوع محسوب من الأيام الي فتحت بيها هذي اللوحة.');
+    return out + refreshBtn('nu');
+  }
+
+  /* 3-ج) التفعيل (مرة وحدة) */
+  async function setupCard() {
+    var prev = lsGet('tk_devx_prev', null);
+    if (!(await keyChanged())) {
+      return '<div class="alert bad" style="margin-bottom:8px">قبل التفعيل غيّر رمز بوابة المطور من آخر هذي الصفحة. الرمز الحالي هو الأصلي المكتوب بالكود، وما ينفع يحمي الإعلان والسجل. بعد التغيير ارجع هنا.</div>';
+    }
+    return note('الإعلان وسجل الأحداث يحتاجون تفعيل مرة وحدة: تدخل بحساب Google مالك المشروع المركزي tkamul-center، وأضيف قواعد جديدة صغيرة بدون ما أغيّر القديمة.') +
+      '<div class="btns"><button class="btn pri" id="dxSetB" onclick="A.dxSetup(\'on\')">تفعيل</button>' +
+      (prev ? '<button class="btn sm" onclick="A.dxSetup(\'undo\')">رجّع القواعد السابقة</button>' : '') + '</div>';
+  }
+  A.dxSetup = function (act) {
+    return busyBtn(act === 'on' ? '#dxSetB' : null, async function () {
+      if (!S.devOk || !S.devH) return;
+      if (act === 'on' && !(await keyChanged())) return toast('غيّر رمز بوابة المطور أول', 'bad');
+      var msg = act === 'undo'
+        ? 'راح أفتح حساب Google حتى أرجّع قواعد المشروع المركزي مثل ما چانت قبل التفعيل. الإعلان والسجل يوقفون.'
+        : 'راح أفتح حساب Google. اختار الحساب مالك المشروع المركزي tkamul-center، ووافق. بعدها ترجع هنا والتفعيل يكمل وحده.';
+      if (!(await confirmBox(msg, { ok: 'متابعة' }))) { S.dxOpen = 'an'; return A.devPanel(); }
+      var n = rnd(16), base = location.origin === 'https://tkamuledu.com' ? 't' : 'g';
+      lsSet('tk_devx_pend', { n: n, act: act === 'undo' ? 'undo' : 'on', h: S.devH, at: Date.now() });
+      var p = new URLSearchParams({ client_id: OAUTH_CLIENT, redirect_uri: OAUTH_REDIRECT, response_type: 'token', scope: 'https://www.googleapis.com/auth/cloud-platform', include_granted_scopes: 'true', prompt: 'select_account', state: 'tkdev.' + base + '.' + n });
+      location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + p.toString();
+    });
+  };
+  // إضافة كتلة القواعد قبل قوس نهاية match /databases/{database}/documents
+  function insertRules(src, block) {
+    var m = /match\s+\/databases\/\{(\w+)\}\/documents\s*\{/.exec(src);
+    if (!m) throw new Error('nomatch');
+    var i = m.index + m[0].length, n = src.length, depth = 1;
+    while (i < n) {
+      var ch = src[i], nx = src[i + 1];
+      if (ch === '/' && nx === '/') { var e = src.indexOf('\n', i); i = e < 0 ? n : e + 1; continue; }
+      if (ch === '/' && nx === '*') { var e2 = src.indexOf('*/', i + 2); i = e2 < 0 ? n : e2 + 2; continue; }
+      if (ch === '"' || ch === "'") { var qc = ch; i++; while (i < n && src[i] !== qc) { if (src[i] === '\\') i++; i++; } i++; continue; }
+      if (ch === '{') depth++;
+      else if (ch === '}') { depth--; if (depth === 0) break; }
+      i++;
+    }
+    if (depth !== 0 || i >= n) throw new Error('braces');
+    var b = block.replace(/\$\(database\)/g, function () { return '$(' + m[1] + ')'; });
+    var before = src.slice(0, i).replace(/[ \t]*$/, '');
+    return before + (before.slice(-1) === '\n' ? '' : '\n') + b + '  ' + src.slice(i);
+  }
+  var RULES_BLOCK = [
+    '',
+    '    // ===== ' + MARK + ': لوحة المنصة (إعلان لكل المدارس، سجل الأحداث). إضافة فقط =====',
+    '    function tkdxKey(k) {',
+    '      return k is string && k.size() == 64',
+    '        && exists(/databases/$(database)/documents/devkeys/$(k))',
+    "        && get(/databases/$(database)/documents/devkeys/$(k)).data.get('revoked', false) != true;",
+    '    }',
+    '    function tkdxDev() {',
+    '      return request.auth != null',
+    '        && exists(/databases/$(database)/documents/devsess/$(request.auth.uid))',
+    '        && tkdxKey(get(/databases/$(database)/documents/devsess/$(request.auth.uid)).data.dk)',
+    "        && get(/databases/$(database)/documents/devsess/$(request.auth.uid)).data.at > request.time - duration.value(12, 'h');",
+    '    }',
+    '    function tkdxStr(m, k, n) { return !(k in m) || (m[k] is string && m[k].size() <= n); }',
+    '    match /devsess/{uid} {',
+    '      allow get, delete: if request.auth != null && request.auth.uid == uid;',
+    '      allow create, update: if request.auth != null && request.auth.uid == uid',
+    "        && request.resource.data.keys().hasOnly(['dk', 'at'])",
+    '        && tkdxKey(request.resource.data.dk)',
+    '        && request.resource.data.at == request.time;',
+    '    }',
+    '    match /platform/{d} {',
+    '      allow get: if true;',
+    '      allow write: if tkdxDev();',
+    '    }',
+    '    match /events/{id} {',
+    '      allow create: if request.auth != null && id.size() <= 80',
+    "        && request.resource.data.keys().hasOnly(['t', 's', 'n', 'x', 'at'])",
+    '        && request.resource.data.t is string && request.resource.data.t.size() <= 24',
+    "        && tkdxStr(request.resource.data, 's', 16) && tkdxStr(request.resource.data, 'n', 120)",
+    "        && tkdxStr(request.resource.data, 'x', 300) && request.resource.data.at is number;",
+    '      allow read, delete: if tkdxDev();',
+    '    }',
+    '    match /codes/{c} {',
+    '      allow list: if tkdxDev();',
+    '    }',
+    '    // ===== نهاية ' + MARK + ' =====',
+    ''
+  ].join('\n');
+  async function rapi(tok, method, url, body) {
+    var r = await tfetch(url, { method: method, headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }, 30000);
+    var j = await r.json().catch(function () { return {}; });
+    if (!r.ok) { var e = new Error((j.error && j.error.message) || ('http ' + r.status)); e.status = r.status; throw e; }
+    return j;
+  }
+  async function deploy(tok, act, say) {
+    var relName = 'projects/' + CPID + '/releases/cloud.firestore';
+    say('أقرا قواعد المشروع المركزي…');
+    var rel = await rapi(tok, 'GET', RULES_API + '/releases/cloud.firestore');
+    if (act === 'undo') {
+      var prev = lsGet('tk_devx_prev', null);
+      if (!prev || !prev.rs) throw new Error('ما عندي نسخة سابقة محفوظة بهذا الموبايل');
+      say('أرجّع القواعد السابقة…');
+      await rapi(tok, 'PATCH', RULES_API + '/releases/cloud.firestore', { release: { name: relName, rulesetName: prev.rs } });
+      lsDel('tk_devx_prev');
+      rulesMemo = null;
+      return 'undone';
+    }
+    var rs = await rapi(tok, 'GET', 'https://firebaserules.googleapis.com/v1/' + rel.rulesetName);
+    var files = (rs.source && rs.source.files) || [];
+    if (files.some(function (f) { return String(f.content || '').indexOf(MARK) >= 0; })) return 'already';
+    var fi = files.findIndex(function (f) { return /match\s+\/databases\/\{\w+\}\/documents/.test(String(f.content || '')); });
+    if (fi < 0) throw new Error('ما لگيت قسم القواعد الأساسي، ما غيّرت شي');
+    say('أضيف قواعد الإعلان والسجل…');
+    var nf = files.map(function (f, i) { return { name: f.name, content: i === fi ? insertRules(String(f.content), RULES_BLOCK) : f.content }; });
+    var created = await rapi(tok, 'POST', RULES_API + '/rulesets', { source: { files: nf } });
+    say('أفعّلها…');
+    await rapi(tok, 'PATCH', RULES_API + '/releases/cloud.firestore', { release: { name: relName, rulesetName: created.name } });
+    lsSet('tk_devx_prev', { rs: rel.rulesetName, at: Date.now() });
+    rulesMemo = null;
+    return 'done';
+  }
+  async function runPending(tok) {
+    var pend = lsGet('tk_devx_pend', null);
+    lsDel('tk_devx_pend');
+    var act = pend && pend.act === 'undo' ? 'undo' : 'on';
+    var lines = [];
+    openModal('تفعيل لوحة المنصة', '<div id="dxPr" style="line-height:2"></div><div class="btns" style="margin-top:10px"><button class="btn block" id="dxPrB" onclick="S.dxOpen=\'an\';A.devPanel()" disabled>رجوع لبوابة المطور</button></div>');
+    function say(t, tone) { lines.push('<div class="' + (tone ? 'dx-' + tone : '') + '">' + t + '</div>'); var b = q('#dxPr'); if (b) b.innerHTML = lines.join(''); }
+    css();
+    try {
+      var res = await deploy(tok, act, say);
+      if (res === 'already') say('✓ مفعّلة من قبل، ما غيّرت شي.', 'ok');
+      else if (res === 'undone') { say('✓ رجعت القواعد مثل ما چانت.', 'ok'); }
+      else {
+        say('✓ تم التفعيل. يشتغل خلال دقيقة تقريباً.', 'ok');
+        logEv('rules', null, null, 'تفعيل قواعد لوحة المنصة');
+      }
+    } catch (e) {
+      var m = String(e && e.message || e);
+      if (e && (e.status === 403 || e.status === 401)) say('✗ الحساب الي اخترته ما عنده صلاحية على المشروع المركزي tkamul-center. جرّب مرة ثانية واختار حساب مالك المشروع. ما تغيّر شي.', 'bad');
+      else say('✗ ما تم. ما تغيّر شي بالقواعد. السبب: ' + h(m), 'bad');
+    }
+    var b = q('#dxPrB'); if (b) b.disabled = false;
+  }
+  // رجوع من Google: tkamuledu.com/setup.html يحوّلنا هنا مع #tkdevtok=…
+  (function oauthReturn() {
+    try {
+      var pd = lsGet('tk_devx_pend', null);
+      if (pd && Date.now() - pd.at > 20 * 60e3) lsDel('tk_devx_pend');
+      var hs = location.hash;
+      if (!hs || (hs.indexOf('tkdevtok=') < 0 && hs.indexOf('tkdeverr=') < 0)) return;
+      var p = new URLSearchParams(hs.slice(1));
+      try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {}
+      var pend = lsGet('tk_devx_pend', null);
+      if (!pend || pend.n !== p.get('st') || Date.now() - pend.at > 20 * 60e3) { lsDel('tk_devx_pend'); return; }
+      var tok = p.get('tkdevtok');
+      setTimeout(function () {
+        try {
+          S.devOk = 1; S.devH = pend.h;
+          if (!tok || !/cloud-platform/.test(p.get('sc') || '')) {
+            lsDel('tk_devx_pend');
+            toast('ما اكتمل الدخول بحساب Google، ما تغيّر شي', 'bad');
+            S.dxOpen = 'an';
+            return A.devPanel();
+          }
+          runPending(tok);
+        } catch (e) {}
+      }, 2200);
+    } catch (e) {}
+  })();
+
+  /* 3-د) إعلان لكل المدارس */
+  async function loadAnn() {
+    var rs = await rulesState(true);
+    if (!rs.on) return await setupCard();
+    var ok = await keyChanged();
+    var a = rs.ann, out = '';
+    if (a && a.on && a.text) {
+      out += '<div class="card" style="margin:0 0 10px;border-inline-start:4px solid var(--pri,#2563eb)"><div class="muted small">الإعلان الحالي · ' + h(when(a.at)) + '</div>' +
+        '<p style="margin:6px 0;white-space:pre-line">' + h(a.text) + '</p>' +
+        (ok ? '<div class="btns"><button class="btn sm danger" id="dxAnS" onclick="A.dxAnnStop()">إيقاف الإعلان</button></div>' : '') + '</div>';
+    } else {
+      out += note('ماكو إعلان هسه.');
+    }
+    if (!ok) return out + '<div class="alert bad">غيّر رمز بوابة المطور من آخر هذي الصفحة حتى تگدر تنشر.</div>';
+    out += '<label class="f"><span>إعلان جديد (يطلع بأعلى بوابة الإدارة بكل المدارس، والمدير يسده بزر «تم»)</span>' +
+      '<textarea class="in" id="dxAT" maxlength="600" placeholder="مثلاً: تحديث جديد بالمنصة…"></textarea></label>' +
+      '<div class="btns"><button class="btn pri" id="dxAnP" onclick="A.dxAnnPub()">انشر لكل المدارس</button></div>' +
+      note('الإعلان الجديد يبدل القديم. يوصل المدارس خلال 20 دقيقة.');
+    return out;
+  }
+  A.dxAnnPub = function () {
+    var t = (q('#dxAT') && q('#dxAT').value || '').trim().slice(0, 600);
+    if (!t) return toast('اكتب الإعلان أول', 'bad');
+    return busyBtn('#dxAnP', async function () {
+      if (!(await confirmBox('أنشر هذا الإعلان لمدراء كل المدارس؟\n\n' + t, { ok: 'انشر' }))) { S.dxOpen = 'an'; return A.devPanel(); }
+      try {
+        var c = await sess();
+        var id = Date.now().toString(36) + rnd(3);
+        await FB.fs.setDoc(FB.fs.doc(c.db, 'platform', 'announce'), { id: id, text: t, on: true, at: Date.now() });
+        lsDel('tk_dx_ann');
+        logEv('ann', null, null, t.slice(0, 300));
+        toast('تم نشر الإعلان', 'ok');
+      } catch (e) { toast('ما تم النشر: ' + String(e && e.message || e), 'bad'); }
+      S.dxOpen = 'an'; A.devPanel();
+    });
+  };
+  A.dxAnnStop = function () {
+    return busyBtn('#dxAnS', async function () {
+      if (!(await confirmBox('أوقف الإعلان؟ يختفي من كل المدارس.', { ok: 'إيقاف', danger: true }))) { S.dxOpen = 'an'; return A.devPanel(); }
+      try {
+        var c = await sess();
+        await FB.fs.setDoc(FB.fs.doc(c.db, 'platform', 'announce'), { on: false, at: Date.now() }, { merge: true });
+        lsDel('tk_dx_ann');
+        logEv('annoff', null, null, 'إيقاف الإعلان');
+        toast('تم إيقاف الإعلان', 'ok');
+      } catch (e) { toast('ما تم: ' + String(e && e.message || e), 'bad'); }
+      S.dxOpen = 'an'; A.devPanel();
+    });
+  };
+
+  /* 3-هـ) سجل الأحداث */
+  var EV_TXT = {
+    ann: 'نشرت إعلان لكل المدارس',
+    annoff: 'أوقفت الإعلان',
+    rules: 'تفعيل لوحة المنصة',
+    key: 'تغيّر رمز بوابة المطور',
+    name: 'تغيّر اسم مدرسة',
+    adm: 'تغيّر حساب مدير مدرسة'
+  };
+  async function loadEvents() {
+    var reg = await safe(registry()) || [];
+    var evs = [];
+    reg.forEach(function (s) {
+      if (s.at) evs.push({ at: s.at, t: 'new', s: s.code, n: s.name });
+      if (s.deleted && s.delAt) evs.push({ at: s.delAt, t: 'del', s: s.code, n: s.name });
+    });
+    var rs = await safe(rulesState(true));
+    var extra = '', canRead = false;
+    if (rs && rs.on && await keyChanged()) {
+      try {
+        var c = await sess(), fs = FB.fs;
+        var snap = await fs.getDocs(fs.query(fs.collection(c.db, 'events'), fs.orderBy('at', 'desc'), fs.limit(60)));
+        snap.forEach(function (d) { var x = d.data(); if (x && x.at) evs.push(x); });
+        canRead = true;
+      } catch (e) { extra = note('ما گدرت أقرا الأحداث المسجلة هسه.'); }
+    }
+    var since = Date.now() - 60 * DAY;
+    evs = evs.filter(function (e) { return e.at >= since; }).sort(function (a, b) { return b.at - a.at; }).slice(0, 50);
+    var html = evs.map(function (e) {
+      var txt;
+      if (e.t === 'new') txt = 'انسوت مدرسة جديدة: رقم ' + h(e.s) + ' · ' + h(e.n);
+      else if (e.t === 'del') txt = 'انحذفت مدرسة: رقم ' + h(e.s) + ' · ' + h(e.n);
+      else {
+        txt = h(EV_TXT[e.t] || e.t);
+        if (e.s) txt += ': رقم ' + h(e.s) + (e.n ? ' · ' + h(e.n) : '');
+        if (e.x && e.t !== 'rules') txt += '<br><small class="muted" style="white-space:pre-line">' + h(e.x) + '</small>';
+      }
+      return '<div class="dxEv"><small>' + h(when(e.at)) + '</small><div>' + txt + '</div></div>';
+    }).join('');
+    var out = html || note('ماكو أحداث بآخر شهرين.');
+    if (!rs || !rs.on) out += '<div style="margin-top:8px">' + note('هسه يطلع بس إنشاء وحذف المدارس. الأحداث الثانية (الإعلانات، تغيير اسم مدرسة أو حساب مديرها، تغيير رمز المطور) تبدأ تتسجل بعد التفعيل.') + '</div>' + await setupCard();
+    else if (!canRead && !extra) out += note('حتى تشوف الأحداث الثانية غيّر رمز بوابة المطور من آخر هذي الصفحة.');
+    return out + extra + refreshBtn('ev');
+  }
+
+  /* ---- ربط مع بوابة المطور ---- */
+  if (typeof A !== 'undefined' && typeof A.devPanel === 'function') {
+    var _dp = A.devPanel;
+    A.devPanel = async function () {
+      var p = _dp.apply(this, arguments);
+      setTimeout(function () { try { insertBox(); } catch (e) {} }, 0);
+      var r = await p;
+      try { insertBox(); } catch (e) {}
+      return r;
+    };
+  }
+  if (typeof A !== 'undefined' && typeof A.devChange === 'function') {
+    var _dc = A.devChange;
+    A.devChange = async function () {
+      var before = S.devH;
+      var r = await _dc.apply(this, arguments);
+      if (S.devH && before && S.devH !== before) { keyMemo = null; lsDel('tk_dx_sess'); logEv('key', null, null, 'تغيّر رمز بوابة المطور'); }
+      return r;
+    };
+  }
+})();
+
 boot(); </script> </body> </html> 
