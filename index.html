@@ -4261,4 +4261,73 @@ A.bhKind = k => {
   };
 })();
 
+/* ---------- الإدارة: صفحة الطالب كما يشوفها ولي الأمر (للقراءة فقط) ---------- */
+(function(){
+  var st = document.createElement('style');
+  st.id = 'tkPvCss';
+  st.textContent = '#main.tkpv [onclick*="removeKid"],#main.tkpv [onclick*="\'counsel\'"],#main.tkpv #pushBtn,#main.tkpv span.tag.bad[style*="margin-inline-end:6px"]{display:none!important}'
+    + '.tkpv-b{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:10px 12px;border-radius:12px;border:1.5px dashed var(--pri2);background:color-mix(in srgb,var(--pri2) 8%,transparent);font-size:13px;line-height:1.6}'
+    + '.tkpv-open{border-color:var(--pri2)!important;color:var(--pri2)!important;font-weight:700}';
+  document.head.appendChild(st);
+
+  function canPv(){ try { return typeof isManager === 'function' && isManager(); } catch (e) { return false; } }
+
+  // صفحة ولي الأمر نفسها، بدون أي كتابة على قاعدة البيانات ولا تغيير بهاتف الإدارة
+  VIEWS.pview = async function(c){
+    if (!canPv()) return VIEWS.welcome();
+    var db = DB, up = db.update, sk = seenKey(c), oldSeen = null;
+    try { oldSeen = localStorage.getItem(sk); } catch (e) {}
+    var keep = { pc: window.pushCardHTML, rp: window.registerPush, md: window.markDead };
+    db.update = function(col, id){
+      if (col === 'students' && String(id) === String(c)) return Promise.resolve();
+      return up.apply(this, arguments);
+    };
+    try { pushCardHTML = function(){ return ''; }; } catch (e) {}
+    try { registerPush = function(){ return Promise.resolve(); }; } catch (e) {}
+    try { markDead = function(){}; } catch (e) {}
+    try {
+      await VIEWS.child(c);
+    } finally {
+      db.update = up;
+      try { pushCardHTML = keep.pc; } catch (e) {}
+      try { registerPush = keep.rp; } catch (e) {}
+      try { markDead = keep.md; } catch (e) {}
+      try { if (oldSeen == null) localStorage.removeItem(sk); else localStorage.setItem(sk, oldSeen); } catch (e) {}
+    }
+    var m = document.getElementById('main');
+    if (!m) return;
+    m.classList.add('tkpv');
+    [].slice.call(m.querySelectorAll('.chips')).forEach(function(x){ if (/طلابي:/.test(x.textContent)) x.remove(); });
+    if (!m.querySelector('.tkpv-b')) {
+      m.insertAdjacentHTML('afterbegin', '<div class="tkpv-b">' + icon('search', 'sm')
+        + '<span><b>معاينة صفحة ولي الأمر</b><br><small class="muted">هذا اللي يشوفه ولي أمر الطالب بالضبط (الدرجات المنشورة والغيابات والسلوك والتبليغات). للعرض فقط، ما يتغير أي شي.</small></span></div>');
+    }
+  };
+
+  A.pviewOpen = function(c){
+    if (!canPv()) return;
+    var opened = false;
+    var goNow = function(){ if (opened) return; opened = true; window.removeEventListener('popstate', goNow); setTimeout(function(){ go('pview', c); }, 0); };
+    if (MODAL.open) {
+      window.addEventListener('popstate', goNow);
+      A.closeModal();
+      setTimeout(goNow, 700);
+    } else goNow();
+  };
+
+  // زر بأعلى بطاقة الطالب (الإدارة والمشرف فقط)
+  var card = A.studentCard;
+  A.studentCard = async function(code){
+    var out = await card.apply(this, arguments);
+    try {
+      if (!canPv()) return out;
+      var box = document.getElementById('mdb');
+      if (!box || box.querySelector('.tkpv-open')) return out;
+      box.insertAdjacentHTML('afterbegin', '<button class="btn block tkpv-open" style="margin-bottom:12px" onclick="A.pviewOpen(\'' + esc(String(code)) + '\')">'
+        + icon('search', 'sm') + 'صفحة الطالب كما يشوفها ولي الأمر</button>');
+    } catch (e) {}
+    return out;
+  };
+})();
+
 boot(); </script> </body> </html> 
