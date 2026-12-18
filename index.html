@@ -5378,4 +5378,38 @@ A.bhKind = k => {
   };
 })();
 
+/* معلومات مدرستي: الحقول للعرض والنسخ والمشاركة بس (ما تنكتب)، وعلم العراق بشكل مرسوم ببطاقة المطوّر */
+(function(){
+  try {
+    var _si = schoolInfo;
+    schoolInfo = function(c){
+      var r = _si.apply(this, arguments);
+      try {
+        (c || document).querySelectorAll('input[id^="si_"]').forEach(function(i){
+          i.readOnly = true; i.setAttribute('readonly', ''); i.setAttribute('inputmode', 'none');
+          i.style.caretColor = 'transparent'; i.style.cursor = 'default';
+        });
+      } catch (e) {}
+      return r;
+    };
+  } catch (e) {}
+  try {
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200"><rect width="300" height="200"/><rect width="300" height="133.4" fill="#fff"/><rect width="300" height="66.7" fill="#ce1126"/><path fill="#007a3d" d="M74.4 123.7Q76.5 124.2 77.9 124.1Q79.2 123.9 80 123.3Q80.7 122.6 81 121.6Q81.3 120.6 81.3 119.4V102L87.9 100.5V110H93.6V116.6H87.9V119.4Q87.9 121.9 86.8 123.5Q85.8 125.1 84.1 125.8Q82.4 126.5 80.5 126.5Q78.6 126.4 77 125.7Q75.4 125 74.4 123.7ZM96.5 126.4Q95.4 126.4 94.6 125.6Q93.8 124.8 93.8 123.7Q93.8 122.5 94.6 121.7Q95.4 120.9 96.5 120.9Q97.7 120.9 98.5 121.7Q99.3 122.5 99.3 123.7Q99.3 124.8 98.5 125.6Q97.7 126.4 96.5 126.4ZM91.7 116.6V110H95.5V102L102.1 100.5V110H107.7V116.6ZM104 116.6 107.9 110H142.7Q142.7 108.7 141.9 107.9Q141.1 107.1 138.4 107.1H110.5L117.2 100.5L133 84.9V94.8Q132.7 94.2 132.4 94.2Q132.1 94.2 131.8 94.5L125.6 100.5H138.4Q141.9 100.5 144 101.5Q146.2 102.5 147.3 104.2Q148.4 105.8 148.8 107.8Q149.2 109.8 149.3 111.8Q149.3 113.8 149.3 115.5Q149.3 116.1 148.8 116.3Q148.3 116.5 147.9 116.5L147.4 116.6ZM149.3 76.4 150.7 74.1H152.7Q152.7 73.4 152.8 73Q152.8 72.5 153 71.8Q153.4 70.3 154.3 69.4Q155.2 68.5 157 68.5Q157.7 68.5 158.6 68.9Q159.5 69.3 160 70.4Q159.7 70.2 158.8 70Q157.8 69.8 157.2 70Q156.4 70.2 156.1 70.6Q155.8 71.1 155.7 71.6Q155.7 72 155.7 72.2Q155.7 73.2 156.2 73.6Q156.7 73.9 157.3 74Q158 74.1 158.6 74.1H162L160.6 76.4ZM162.8 113.8Q162.5 114.9 161.3 115.7Q160.1 116.4 158.4 116.7Q156.8 117 155.3 116.6Q153.7 116.3 152.7 115.1Q151.7 114 151.7 111.9V80.3L158.3 78.8V111.9Q158.3 113 158.8 113.6Q159.3 114.1 160.1 114.2Q160.8 114.4 161.6 114.2Q162.3 114 162.8 113.8ZM177.1 116.6 177.1 116.5Q175.5 116.3 174.1 115.5Q172.3 114.4 171.2 112.6Q170.1 110.7 170.1 108.6Q170.1 106.3 171.2 104.5Q172.3 102.7 174.1 101.6Q176 100.5 178.1 100.5Q178.8 100.5 179.9 100.5Q181 100.4 182.3 100.1Q183.5 99.9 184.6 99.3Q185.7 98.8 186.1 97.9V110H189.4V116.6ZM179.5 93.3V80.3L186.1 78.8V90.6ZM179.5 99.3V94.7L186.1 92V96.5Q185.8 97.2 184.7 97.9Q183.6 98.5 182.2 98.9Q180.8 99.3 179.5 99.3ZM178.1 110Q178.8 110 179.1 109.6Q179.5 109.2 179.5 108.6Q179.5 107.9 179.1 107.5Q178.8 107.1 178.1 107.1Q177.5 107.1 177.1 107.5Q176.7 107.9 176.7 108.6Q176.7 109.2 177.1 109.6Q177.5 110 178.1 110ZM187.5 116.6V110H191.3V80.3L197.9 78.8V110H203.6V116.6ZM201.7 116.6V110H205.5V80.3L212.1 78.8V115.5Q212.1 116.1 211.6 116.3Q211.2 116.5 210.7 116.5L210.2 116.6ZM225.6 113.8Q225.3 114.9 224.1 115.7Q222.9 116.4 221.2 116.7Q219.6 117 218.1 116.6Q216.5 116.3 215.5 115.1Q214.5 114 214.5 111.9V80.3L221.1 78.8V111.9Q221.1 113 221.6 113.6Q222.1 114.1 222.9 114.2Q223.6 114.4 224.4 114.2Q225.1 114 225.6 113.8Z"/></svg>';
+    var st = document.createElement('style');
+    st.id = 'tkFlag';
+    st.textContent = '.dev-flag{width:48px!important;height:32px!important;border-radius:7px!important;position:relative;'
+      + 'background:#fff url("data:image/svg+xml,' + encodeURIComponent(svg) + '") center/cover no-repeat;'
+      + 'box-shadow:0 2px 7px rgba(0,0,0,.18)}'
+      + '.dev-flag span{display:none!important}'
+      + '.dev-flag::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.16),transparent 45%,rgba(0,0,0,.10))}'
+      + '.dev-flag::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.5) 48%,transparent 60%);'
+      + 'background-size:260% 100%;background-position:130% 0;animation:tkFlagShine 6s ease-in-out infinite}'
+      + '@keyframes tkFlagShine{0%,65%{background-position:130% 0}100%{background-position:-30% 0}}'
+      + '@media (prefers-reduced-motion:reduce){.dev-flag::after{animation:none;display:none}}'
+      + '.devs.cmp .dev-flag{width:42px!important;height:28px!important;border-radius:6px!important}'
+      + '.welcome.tkc .devs.cmp .dev-flag{width:36px!important;height:24px!important;border-radius:5px!important}';
+    (document.head || document.documentElement).appendChild(st);
+  } catch (e) {}
+})();
+
 boot(); </script> </body> </html> 
