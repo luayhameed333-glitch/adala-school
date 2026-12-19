@@ -5483,47 +5483,26 @@ A.bhKind = k => {
     return r;
   };
 })();
-/* صورة منصة تكامل (لؤي): أعلى الواجهة لمن تنفتح بالمتصفح، وبنافذة «التواصل مع المطور». ملف ثابت، بدون أي قراءة من قاعدة البيانات */
+/* صورة منصة تكامل (لؤي) بأول نافذة «التواصل مع المطور». ملف ثابت، بدون أي قراءة من قاعدة البيانات */
 (function(){
-  var SRC = 'tkamul-banner-720.webp', SET = 'tkamul-banner-720.webp 720w, tkamul-banner.webp 1280w';
-  var ALT = 'منصة تكامل التربوية — برمجة وتطوير لؤي حميد حمود الياسري';
-  function inApp(){
-    try {
-      if (navigator.standalone) return true;
-      if (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: minimal-ui)').matches) return true;
-      return sessionStorage.getItem('tk_in_apk') === '1';
-    } catch (e) { return false; }
-  }
-  function img(cls, sizes){
-    var i = document.createElement('img');
-    i.className = cls; i.alt = ALT; i.decoding = 'async'; i.loading = 'lazy';
-    i.width = 720; i.height = 405; i.sizes = sizes; i.srcset = SET; i.src = SRC;
-    return i;
-  }
   var st = document.createElement('style'); st.id = 'tk-promo-css';
   st.textContent = ''
-    + '.welcome.tkc.tkpromo .w-flag .brand-mark,.welcome.tkc.tkpromo .w-flag .brand-name,.welcome.tkc.tkpromo .w-flag .brand-sub{display:none!important}'
-    + '.welcome.tkc.tkpromo .w-flag{padding-top:10px!important}'
-    + '.tk-promo{display:block;width:100%;max-width:440px;height:auto;aspect-ratio:16/9;margin:0 auto;border-radius:14px;background:#232c5a;box-shadow:0 6px 18px rgba(0,0,0,.28)}'
     + '.dev .tk-promo-dev{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:14px;margin:2px 0 12px;background:#232c5a;box-shadow:var(--shadow)}'
     + '.dev.tkpd>.av{display:none}';
   document.head.appendChild(st);
-  function welcome(){
-    if (inApp()) return;
-    var w = document.querySelector('.welcome.tkc:not(.tkpromo)'); if (!w) return;
-    var f = w.querySelector('.w-flag'); if (!f) return;
-    w.classList.add('tkpromo');
-    f.appendChild(img('tk-promo', '(max-width:472px) calc(100vw - 32px), 440px'));
-  }
   function dev(){
     var d = document.querySelectorAll('.md .dev:not(.tkpd)');
     for (var i = 0; i < d.length; i++) {
       d[i].classList.add('tkpd');
-      d[i].insertBefore(img('tk-promo-dev', '(max-width:560px) calc(100vw - 32px), 528px'), d[i].firstChild);
+      var im = document.createElement('img');
+      im.className = 'tk-promo-dev'; im.alt = 'منصة تكامل التربوية — برمجة وتطوير لؤي حميد حمود الياسري';
+      im.decoding = 'async'; im.loading = 'lazy'; im.width = 720; im.height = 405;
+      im.sizes = '(max-width:560px) calc(100vw - 32px), 528px';
+      im.srcset = 'tkamul-banner-720.webp 720w, tkamul-banner.webp 1280w'; im.src = 'tkamul-banner-720.webp';
+      d[i].insertBefore(im, d[i].firstChild);
     }
   }
-  function run(){ try { welcome(); dev(); } catch (e) {} }
-  var go = function(){ run(); try { new MutationObserver(run).observe(document.body, {childList:true, subtree:true}); } catch (e) {} };
+  var go = function(){ try { dev(); new MutationObserver(function(){ try { dev(); } catch (e) {} }).observe(document.body, {childList:true, subtree:true}); } catch (e) {} };
   if (document.body) go(); else document.addEventListener('DOMContentLoaded', go);
 })();
 boot(); </script> </body> </html> 
