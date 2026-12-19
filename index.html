@@ -5552,4 +5552,70 @@ A.bhKind = k => {
   wrap('child', onChild);
   wrap('parentGate', onGate);
 })();
+/* من اطّلع على الدرجات المنشورة: نفس طريقة التبليغات بالضبط.
+   ولي الأمر يُعدّ «اطّلع» إذا فتح صفحة الطالب في التطبيق بعد نشر الدرجة (parent.seen >= وقت نشر الدرجة).
+   لا كتابة جديدة ولا قراءة إضافية: يستعمل بيانات الطلاب اللي حمّلتها شاشة الدرجات نفسها. */
+(function(){
+  function held(st, exam){
+    return (exam === 'الدرجة النهائية' || exam === 'الامتحان النهائي') && S.school && S.school.holdBooks && !st.booksOk;
+  }
+  function mark(c){
+    if (S.gtab && S.gtab !== 'quick') return;
+    var p = S.pick || {};
+    if (!p.cls || !p.subj || !p.exam) return;
+    var ce = S.cache && S.cache[p.cls + '|' + p.sec];
+    var list = ce && ce.l;
+    if (!list || !list.length) return;
+    var by = {};
+    list.forEach(function(s){ by[s.code] = s; });
+    var n = safeKey(p.subj), o = safeKey(p.exam);
+    var root = c || document;
+    var ins = root.querySelectorAll('.gr .g-in[data-code]');
+    if (!ins.length) return;
+    var tot = 0, seen = 0;
+    ins.forEach(function(inp){
+      var st = by[inp.dataset.code];
+      if (!st) return;
+      var row = inp.closest('.gr');
+      if (!row || row.querySelector('.gsn')) return;
+      var g = st.grades && st.grades[n] && st.grades[n][o];
+      if (!g || g.v == null || !g.at) return;
+      if ((st.status || 'مستمر') !== 'مستمر' || held(st, p.exam)) return;
+      var ok = ((st.parent && st.parent.seen) || 0) >= g.at;
+      tot++; if (ok) seen++;
+      var t = document.createElement('span');
+      t.className = 'gsn tag' + (ok ? ' ok' : '');
+      t.style.cssText = 'font-size:11.5px;padding:1px 8px;margin-inline-start:6px;vertical-align:middle';
+      t.textContent = ok ? 'اطّلع' : 'لم يطّلع بعد';
+      var sm = row.querySelector('.nm small');
+      if (sm) sm.appendChild(t); else { var nm = row.querySelector('.nm'); if (nm) nm.appendChild(t); }
+    });
+    if (!tot) return;
+    var old = root.querySelector('#gsnSum'); if (old) old.remove();
+    var card = ins[0].closest('.card');
+    if (!card) return;
+    var pc = Math.round(seen / tot * 100);
+    var d = document.createElement('div');
+    d.id = 'gsnSum';
+    d.style.cssText = 'padding:10px 2px 8px;border-bottom:1px solid var(--line)';
+    d.innerHTML = '<div class="row nw" style="gap:8px"><b class="grow" style="font-size:14px">' + icon('eye', 'sm') + ' اطّلع ' + seen + ' من ' + tot + ' من أولياء الأمور</b><span class="muted small">' + pc + '٪</span></div>'
+      + '<div style="height:7px;border-radius:7px;background:var(--line);overflow:hidden;margin:7px 0 6px"><div style="height:100%;width:' + pc + '%;background:var(--ok)"></div></div>'
+      + '<p class="hint" style="margin:0">«اطّلع» تعني أن ولي الأمر فتح صفحة الطالب في التطبيق بعد نشر الدرجة.</p>';
+    var head = card.firstElementChild;
+    if (head && head.nextSibling) card.insertBefore(d, head.nextSibling); else card.appendChild(d);
+  }
+  function wrapG(obj){
+    if (!obj || typeof obj.grades !== 'function' || obj.grades.__gsn) return;
+    var g0 = obj.grades;
+    var w = async function(c){
+      var r = await g0.apply(this, arguments);
+      try { mark(c); } catch (e) {}
+      return r;
+    };
+    w.__gsn = 1;
+    obj.grades = w;
+  }
+  wrapG(ADM);
+  if (typeof TCH === 'object') wrapG(TCH);
+})();
 boot(); </script> </body> </html> 
