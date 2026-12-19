@@ -5505,4 +5505,51 @@ A.bhKind = k => {
   var go = function(){ try { dev(); new MutationObserver(function(){ try { dev(); } catch (e) {} }).observe(document.body, {childList:true, subtree:true}); } catch (e) {} };
   if (document.body) go(); else document.addEventListener('DOMContentLoaded', go);
 })();
+// ---------- بوابة الطالب وولي الأمر: زر «فيديو شرح بوابة ولي الأمر» ----------
+// ملف ثابت بالموقع (guide/parent-portal.mp4)، ما يتحمّل إلا لمن يضغط ولي الأمر على الزر، وما يقرا أي شي من قاعدة البيانات
+(function(){
+  var V = 'guide/parent-portal.mp4?v=20261219p', PO = 'guide/parent-portal.webp?v=20261219p';
+  var PLAY = function(n){ return '<svg viewBox="0 0 24 24" width="' + n + '" height="' + n + '" style="flex:none" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#c5221f"/><path d="M10 8l6 4-6 4z" fill="#fff"/></svg>'; };
+  A.parentVid = function(){
+    openModal('فيديو شرح بوابة ولي الأمر',
+      '<video src="' + appBase() + V + '" poster="' + appBase() + PO + '" controls playsinline preload="none" style="width:100%;max-width:340px;display:block;margin:0 auto;border-radius:14px;background:#242b57;aspect-ratio:9/16"></video>'
+      + '<p class="muted small" style="text-align:center;margin:8px 0 0">يشرح الدرجات والغيابات والتبليغات والتقرير الشهري وإضافة أكثر من طالب.</p>');
+    setTimeout(function(){ try { var v = document.querySelector('#modal video'); if (v) { var p = v.play(); if (p && p.catch) p.catch(function(){}); } } catch (x) {} }, 150);
+  };
+  function onChild(){
+    var m = document.getElementById('main');
+    if (!m || document.getElementById('pvVidC')) return;
+    var c = m.querySelector('.btns [onclick*="\'counsel\'"]');
+    if (!c) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn'; b.id = 'pvVidC';
+    b.setAttribute('onclick', 'A.parentVid()');
+    b.innerHTML = PLAY(20) + 'فيديو الشرح';
+    c.parentNode.appendChild(b);
+  }
+  function onGate(){
+    var m = document.getElementById('main');
+    if (!m || document.getElementById('pvVidG')) return;
+    var at = document.getElementById('kidsBox') || m.querySelector('.pcode-c');
+    if (!at) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.id = 'pvVidG';
+    b.setAttribute('onclick', 'A.parentVid()');
+    b.style.cssText = 'display:flex;align-items:center;gap:12px;width:100%;margin:4px 0 12px;padding:12px 14px;border-radius:16px;border:2px solid var(--gold);background:var(--card);color:var(--ink);font:inherit;text-align:right;cursor:pointer';
+    b.innerHTML = PLAY(36) + '<span style="display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">فيديو شرح بوابة ولي الأمر</b>'
+      + '<span class="muted" style="font-size:12.5px">كيف تتابع درجات ابنك وغياباته وتبليغات المدرسة</span></span>';
+    at.parentNode.insertBefore(b, at.nextSibling);
+  }
+  function wrap(name, fn){
+    var o = VIEWS[name];
+    if (typeof o !== 'function') return;
+    VIEWS[name] = function(){
+      var r = o.apply(this, arguments);
+      if (r && typeof r.then === 'function') return r.then(function(x){ try { fn(); } catch (e) {} return x; });
+      try { fn(); } catch (e) {} return r;
+    };
+  }
+  wrap('child', onChild);
+  wrap('parentGate', onGate);
+})();
 boot(); </script> </body> </html> 
