@@ -12,7 +12,7 @@ SITE = "https://tkamuledu.com/"
 RULES_SRC = "https://luayhameed333-glitch.github.io/adala-school/setup.html"
 LOCATION = "me-central1"
 STATE = "/content/tk_colab_state.json"
-VER = "c5"
+VER = "c6"
 
 try:
     import requests
@@ -288,7 +288,37 @@ def rand_id():
     return "tkamul-" + "".join(secrets.choice(a) for _ in range(6))
 
 
+def _reuse_project(st):
+    """إذا ضاعت حالة Colab (انقطع التشغيل)، نرجع لمشروع Takamul سابق بنفس الحساب ما انسجل بعد بالمنصة، بدل ما نسوي مشروع جديد."""
+    try:
+        from urllib.parse import quote
+        r = api("GET", CRM + "projects:search?query=" + quote("labels.tkamul:colab state:ACTIVE"), qp=False)
+        ps = [p for p in (r.get("projects") or []) if str(p.get("projectId", "")).startswith("tkamul-")]
+        if not ps:
+            return
+        used = set()
+        g = requests.get(CENTER_DOCS + "schools", params={"pageSize": 500, "mask.fieldPaths": "cfg.projectId"}, timeout=30)
+        if not g.ok:
+            return
+        for d in (_cj(g).get("documents") or []):
+            v = ((((d.get("fields") or {}).get("cfg") or {}).get("mapValue") or {}).get("fields") or {}).get("projectId") or {}
+            if v.get("stringValue"):
+                used.add(v["stringValue"])
+        ps = [p for p in ps if p["projectId"] not in used]
+        if ps:
+            ps.sort(key=lambda p: p.get("createTime", ""), reverse=True)
+            st["projectId"] = ps[0]["projectId"]
+            st["reused"] = True
+            save(st)
+    except Exception:
+        pass
+
+
 def s_project(st):
+    if not st.get("projectId"):
+        _reuse_project(st)
+        if st.get("projectId"):
+            return
     for _ in range(4):
         pid = st.get("projectId") or rand_id()
         try:
@@ -737,36 +767,35 @@ def _fval(v):
 
 
 def _reserve_code(tok):
+    # 19 كانون الأول: beginTransaction على المركز صار يرجع 403 لحسابات المدارس، فالحجز صار بدون معاملة:
+    # نقرأ العداد، نلكه أول رقم فارغ، ونكتب العداد بشرط ما تغيّر من وقت القراءة (updateTime)، وإذا تغيّر نعيد.
     h = {"Authorization": "Bearer " + tok}
-    for _ in range(6):
-        r = requests.post(CENTER_DOCS[:-1] + ":beginTransaction", headers=h, json={}, timeout=30)
-        if not r.ok:
-            raise _cerr(r, "center-tx")
-        tx = r.json()["transaction"]
-        q = {"transaction": tx}
-        r = requests.get(CENTER_DOCS + "meta/counter", headers=h, params=q, timeout=30)
+    for _ in range(8):
+        r = requests.get(CENTER_DOCS + "meta/counter", headers=h, timeout=30)
         if r.status_code == 404:
-            old, n = None, 1
+            old, n, pre = None, 1, {"exists": False}
         elif r.ok:
-            old = int(((_cj(r).get("fields") or {}).get("n") or {}).get("integerValue") or 1)
-            n = old
+            j = _cj(r)
+            old = int(((j.get("fields") or {}).get("n") or {}).get("integerValue") or 1)
+            n, pre = old, {"updateTime": j.get("updateTime")}
         else:
             raise _cerr(r, "center-counter")
         for _ in range(50):
             n += 1
             if str(n) in SCHOOL_ALIAS:
                 continue
-            r = requests.get(CENTER_DOCS + "schools/%d" % n, headers=h, params=q, timeout=30)
+            r = requests.get(CENTER_DOCS + "schools/%d" % n, timeout=30)
             if r.status_code == 404:
                 break
             if not r.ok:
                 raise _cerr(r, "center-school")
         w = {"update": {"name": "projects/tkamul-center/databases/(default)/documents/meta/counter",
-                        "fields": {"n": {"integerValue": str(n)}, "at": {"integerValue": str(int(time.time() * 1000))}}}}
-        r = requests.post(CENTER_DOCS[:-1] + ":commit", headers=h, json={"writes": [w], "transaction": tx}, timeout=30)
+                        "fields": {"n": {"integerValue": str(n)}, "at": {"integerValue": str(int(time.time() * 1000))}}},
+             "currentDocument": pre}
+        r = requests.post(CENTER_DOCS[:-1] + ":commit", headers=h, json={"writes": [w]}, timeout=30)
         if r.ok:
             return str(n)
-        if r.status_code in (409, 412) or "ABORTED" in r.text:
+        if r.status_code in (400, 409, 412) and re.search(r"FAILED_PRECONDITION|ALREADY_EXISTS|ABORTED|base version", r.text):
             time.sleep(1.5)
             continue
         raise _cerr(r, "center-commit")
