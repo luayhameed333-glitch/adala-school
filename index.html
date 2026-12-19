@@ -1,4 +1,4 @@
-<!doctype html> <html lang="ar" dir="rtl"> <head> <meta charset="utf-8"> <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"> <title>منصة تكامل التربوية</title> <meta name="description" content="منصة التواصل بين ثانوية العدالة للبنين وأولياء الأمور"> <meta name="theme-color" content="#26305c"> <link rel="manifest" href="manifest.webmanifest">
+<!doctype html> <html lang="ar" dir="rtl"> <head> <meta charset="utf-8"> <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"> <title>منصة تكامل التربوية</title> <meta name="description" content="منصة التواصل بين ثانوية العدالة للبنين وأولياء الأمور"> <meta property="og:type" content="website"> <meta property="og:site_name" content="منصة تكامل التربوية"> <meta property="og:title" content="منصة تكامل التربوية"> <meta property="og:description" content="نحو تواصلٍ تربويٍّ فاعلٍ ومتكامل بين المدرسة والأسرة"> <meta property="og:image" content="https://tkamuledu.com/tkamul-share.jpg"> <meta property="og:image:type" content="image/jpeg"> <meta property="og:image:width" content="1200"> <meta property="og:image:height" content="630"> <meta property="og:image:alt" content="منصة تكامل التربوية — برمجة وتطوير لؤي حميد حمود الياسري"> <meta name="twitter:card" content="summary_large_image"> <meta name="twitter:image" content="https://tkamuledu.com/tkamul-share.jpg"> <meta name="theme-color" content="#26305c"> <link rel="manifest" href="manifest.webmanifest">
 <script id="tk-school-guard">
 /* المدرسة المحفوظة بالجهاز ما تتبدل إلا باختيار صاحب الجهاز:
    رابط أو إشعار أو QR من برّه التطبيق يفتح مدرسة غير المحفوظة → التطبيق يفتح المدرسة المحفوظة ويسأل قبل الانتقال */
@@ -1903,7 +1903,7 @@ A.bhKind = k => {
   var VID = { classes: 'admin-classes', students: 'admin-students', faculty: 'admin-teachers', grades: 'admin-grades', announce: 'admin-announce',
     summons: 'admin-summons', absence: 'admin-absence', behavior: 'admin-behavior', tables: 'admin-tables', calendar: 'admin-calendar',
     counsel: 'admin-counsel', log: 'admin-log', results: 'admin-results', parents: 'admin-logins', stats: 'admin-stats', year: 'admin-year', school: 'admin-settings' };
-  var VIDV = '?v=20261219d';
+  var VIDV = '?v=20261219e';
   var numOf = function(k){ var i = TILES.findIndex(function(t){ return t[0] === k; }); return i >= 0 ? i + 1 : 0; };
   A.tkgVid = function(k, btn){
     var box = btn.nextElementSibling, v = box && box.querySelector('video'); if (!v) return;
@@ -2001,7 +2001,7 @@ A.bhKind = k => {
   function addVideo(){
     var m = document.getElementById('main');
     if (!m || document.getElementById('nsVid')) return;
-    var url = appBase() + 'guide/school-setup.mp4?v=20261219d';
+    var url = appBase() + 'guide/school-setup.mp4?v=20261219e';
     var box = document.createElement('div');
     box.className = 'card'; box.id = 'nsVid'; box.style.marginTop = '8px';
     box.innerHTML = '<h3 style="margin-top:0">' + icon('eye', 'sm') + ' شاهد قبل ما تبدي: شرح إنشاء المدرسة</h3>'
@@ -2835,7 +2835,7 @@ A.bhKind = k => {
   var SVG_MAIL = '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></svg>';
   var SVG_COLAB = '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="12" r="4.5"/><circle cx="16" cy="12" r="4.5"/></svg>';
   function vid(file, poster, note){
-    var url = appBase() + 'guide/' + file + '?v=20261219b'; // 19 كانون الأول: الفيديوين انعادوا بعد توثيق Google، فالرابط يتغير حتى ما يطلع القديم من الذاكرة
+    var url = appBase() + 'guide/' + file + '?v=20261219e'; // 19 كانون الأول: الفيديوين انعادوا بعد توثيق Google، فالرابط يتغير حتى ما يطلع القديم من الذاكرة
     return '<video src="' + url + '" poster="' + appBase() + 'guide/' + poster + '" controls playsinline preload="none" style="width:100%;max-width:320px;display:block;margin:8px auto 0;border-radius:14px;background:#242b57;aspect-ratio:9/16"></video>'
       + '<p class="muted small" style="text-align:center;margin:4px 0 0">' + note + '</p>';
   }
@@ -5023,7 +5023,7 @@ A.bhKind = k => {
     var secs = Array.prototype.slice.call(m.querySelectorAll(':scope > .sec-t'));
     var anchor = secs.filter(function(x){ return (x.textContent || '').indexOf('المواد والشعب') >= 0; })[0];
     if (!tiles || !anchor) return; // الواجهة الرئيسية فقط
-    var url = appBase() + 'guide/teacher-portal.mp4';
+    var url = appBase() + 'guide/teacher-portal.mp4?v=20261219e';
     var box = document.createElement('div');
     box.id = 'tpVid'; box.style.margin = '12px 0 4px';
     box.innerHTML = '<button type="button" id="tpVidBtn" style="display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border-radius:18px;border:2px solid var(--gold);background:var(--card);color:var(--ink);font:inherit;text-align:right;cursor:pointer">'
@@ -5482,5 +5482,48 @@ A.bhKind = k => {
     } catch (x) {}
     return r;
   };
+})();
+/* صورة منصة تكامل (لؤي): أعلى الواجهة لمن تنفتح بالمتصفح، وبنافذة «التواصل مع المطور». ملف ثابت، بدون أي قراءة من قاعدة البيانات */
+(function(){
+  var SRC = 'tkamul-banner-720.webp', SET = 'tkamul-banner-720.webp 720w, tkamul-banner.webp 1280w';
+  var ALT = 'منصة تكامل التربوية — برمجة وتطوير لؤي حميد حمود الياسري';
+  function inApp(){
+    try {
+      if (navigator.standalone) return true;
+      if (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: minimal-ui)').matches) return true;
+      return sessionStorage.getItem('tk_in_apk') === '1';
+    } catch (e) { return false; }
+  }
+  function img(cls, sizes){
+    var i = document.createElement('img');
+    i.className = cls; i.alt = ALT; i.decoding = 'async'; i.loading = 'lazy';
+    i.width = 720; i.height = 405; i.sizes = sizes; i.srcset = SET; i.src = SRC;
+    return i;
+  }
+  var st = document.createElement('style'); st.id = 'tk-promo-css';
+  st.textContent = ''
+    + '.welcome.tkc.tkpromo .w-flag .brand-mark,.welcome.tkc.tkpromo .w-flag .brand-name,.welcome.tkc.tkpromo .w-flag .brand-sub{display:none!important}'
+    + '.welcome.tkc.tkpromo .w-flag{padding-top:10px!important}'
+    + '.tk-promo{display:block;width:100%;max-width:440px;height:auto;aspect-ratio:16/9;margin:0 auto;border-radius:14px;background:#232c5a;box-shadow:0 6px 18px rgba(0,0,0,.28)}'
+    + '.dev .tk-promo-dev{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:14px;margin:2px 0 12px;background:#232c5a;box-shadow:var(--shadow)}'
+    + '.dev.tkpd>.av{display:none}';
+  document.head.appendChild(st);
+  function welcome(){
+    if (inApp()) return;
+    var w = document.querySelector('.welcome.tkc:not(.tkpromo)'); if (!w) return;
+    var f = w.querySelector('.w-flag'); if (!f) return;
+    w.classList.add('tkpromo');
+    f.appendChild(img('tk-promo', '(max-width:472px) calc(100vw - 32px), 440px'));
+  }
+  function dev(){
+    var d = document.querySelectorAll('.md .dev:not(.tkpd)');
+    for (var i = 0; i < d.length; i++) {
+      d[i].classList.add('tkpd');
+      d[i].insertBefore(img('tk-promo-dev', '(max-width:560px) calc(100vw - 32px), 528px'), d[i].firstChild);
+    }
+  }
+  function run(){ try { welcome(); dev(); } catch (e) {} }
+  var go = function(){ run(); try { new MutationObserver(run).observe(document.body, {childList:true, subtree:true}); } catch (e) {} };
+  if (document.body) go(); else document.addEventListener('DOMContentLoaded', go);
 })();
 boot(); </script> </body> </html> 
