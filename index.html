@@ -1868,7 +1868,9 @@ A.bhKind = k => {
     + '.tkg-sup .ph{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)}'
     + '.tkg-sup .ph:last-child{border-bottom:0}'
     + '.tkg-sup .ph b{flex:1;direction:ltr;text-align:right;font-size:15.5px}'
-    + 'mark.tkg-hl{background:var(--warnbg);color:inherit;border-radius:4px;padding:0 2px}';
+    + 'mark.tkg-hl{background:var(--warnbg);color:inherit;border-radius:4px;padding:0 2px}'
+    + '.tkg-vb{margin:2px 0 10px;border:2px solid var(--gold);font-weight:800}'
+    + '.tkg-vbox video{display:block;width:100%;max-width:320px;margin:0 auto 12px;border-radius:14px;background:#242b57;aspect-ratio:9/16}';
   document.head.appendChild(css);
 
   var doneKey = function(){ return 'tk_guide_done_' + (SCHOOL_CODE || 'x'); };
@@ -1896,11 +1898,33 @@ A.bhKind = k => {
           + '<span class="t"><b>' + (i + 1) + '. ' + s[1] + '</b>' + s[2] + '</span>' + openBtn(s[0]) + '</label>';
       }).join('') + '</div>';
   }
+  /* 19 كانون الأول (طلب لؤي): فيديو قصير لكل أيقونة داخل شرحها، مرقّم بنفس ترتيب الأيقونات (1 إلى 17).
+     ملفات ثابتة guide/admin-*.mp4، ما تتحمّل إلا لمن ينضغط «شاهد الفيديو»، وما تقرا أي شي من قاعدة البيانات */
+  var VID = { classes: 'admin-classes', students: 'admin-students', faculty: 'admin-teachers', grades: 'admin-grades', announce: 'admin-announce',
+    summons: 'admin-summons', absence: 'admin-absence', behavior: 'admin-behavior', tables: 'admin-tables', calendar: 'admin-calendar',
+    counsel: 'admin-counsel', log: 'admin-log', results: 'admin-results', parents: 'admin-logins', stats: 'admin-stats', year: 'admin-year', school: 'admin-settings' };
+  var VIDV = '?v=20261219d';
+  var numOf = function(k){ var i = TILES.findIndex(function(t){ return t[0] === k; }); return i >= 0 ? i + 1 : 0; };
+  A.tkgVid = function(k, btn){
+    var box = btn.nextElementSibling, v = box && box.querySelector('video'); if (!v) return;
+    var open = box.style.display === 'none';
+    box.style.display = open ? '' : 'none';
+    btn.innerHTML = open ? icon('x', 'sm') + 'إخفاء الفيديو' : '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#c5221f"/><path d="M10 8l6 4-6 4z" fill="#fff"/></svg>شاهد الفيديو';
+    if (open) {
+      if (!v.getAttribute('src')) { v.poster = 'guide/' + VID[k] + '.webp'; v.src = 'guide/' + VID[k] + '.mp4' + VIDV; }
+      try { var p = v.play(); if (p && p.catch) p.catch(function(){}); } catch (x) {}
+    } else { try { v.pause(); } catch (x) {} }
+  };
+  var vidHTML = function(k){
+    if (!VID[k]) return '';
+    return '<button type="button" class="btn block tkg-vb" onclick="A.tkgVid(\'' + k + '\',this)"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#c5221f"/><path d="M10 8l6 4-6 4z" fill="#fff"/></svg>شاهد الفيديو</button>'
+      + '<div class="tkg-vbox" style="display:none"><video controls playsinline preload="none"></video></div>';
+  };
   function tileHTML(o){
-    var k = o[0];
-    return '<details class="tkg-it tkg-x" data-s="' + esc(tileName(k) + ' ' + o[1] + ' ' + o[2].join(' ') + ' ' + o[3]) + '">'
-      + '<summary>' + tileIc(k, tileIcon(k)) + '<span class="n">' + tileName(k) + '</span>' + icon('chev', 'sm chv') + '</summary>'
-      + '<div class="tkg-b"><p>' + o[1] + '</p><ol>' + o[2].map(function(x){ return '<li>' + x + '</li>'; }).join('') + '</ol>'
+    var k = o[0], n = numOf(k);
+    return '<details class="tkg-it tkg-x" data-s="' + esc(tileName(k) + ' ' + o[1] + ' ' + o[2].join(' ') + ' ' + o[3]) + '" ontoggle="if(!this.open)this.querySelectorAll(\'video\').forEach(function(v){try{v.pause()}catch(e){}})">'
+      + '<summary>' + tileIc(k, tileIcon(k)) + '<span class="n">' + (n ? n + '. ' : '') + tileName(k) + '</span>' + icon('chev', 'sm chv') + '</summary>'
+      + '<div class="tkg-b">' + vidHTML(k) + '<p>' + o[1] + '</p><ol>' + o[2].map(function(x){ return '<li>' + x + '</li>'; }).join('') + '</ol>'
       + (o[3] ? '<div class="nt">' + icon('info', 'sm') + ' ' + o[3] + '</div>' : '')
       + '<img loading="lazy" decoding="async" alt="' + esc(tileName(k)) + '" src="guide/' + k + '.webp">'
       + openBtn(k) + '</div></details>';
@@ -1918,8 +1942,8 @@ A.bhKind = k => {
     var tiles = TILES.filter(function(o){ return o[0] !== 'counsel' || canCounsel() || can('counsel'); });
     c.innerHTML = '<div class="tkg-srch" style="position:sticky"><div style="position:relative">' + icon('search', 'sm') + '<input class="in" id="tkgQ" type="search" placeholder="ابحث بكلمة، مثل: غياب، كود، رمز" oninput="A.tkgFind(this.value)" autocomplete="off"></div></div>'
       + '<div id="tkgBody">'
-      // 19 كانون الأول (طلب لؤي): سطر يدل المدير على زر الفيديوهات، والدليل نفسه يبقى بدون فيديوهات
-      + '<div class="tkg-sec tkg-keep"><div class="card" style="padding:10px 14px;border:2px solid var(--gold)"><b>فيديوهات الشرح:</b> كل أيقونة إلها مقطع قصير، تلگاها بزر «فيديوهات شرح بوابة الإدارة» بأول الواجهة الرئيسية لبوابة الإدارة، فوق الأيقونات.</div></div>'
+      // 19 كانون الأول (طلب لؤي): الفيديوهات صارت داخل الدليل، كل أيقونة بشرحها
+      + '<div class="tkg-sec tkg-keep"><div class="card" style="padding:10px 14px;border:2px solid var(--gold)"><b>ابدأ من هنا:</b> تفرّج على المقاطع بالترتيب من 1. افتح أي أيقونة تحت «شرح الأيقونات» واضغط «شاهد الفيديو»، وتحته الشرح المكتوب.</div></div>'
       + '<div class="tkg-sec">' + stepsHTML() + '</div>'
       + '<div class="tkg-sec"><div class="sec-t">شرح الأيقونات</div><div class="card" style="padding:2px 12px">' + tiles.map(tileHTML).join('') + '</div></div>'
       + '<div class="tkg-sec"><div class="sec-t">أسئلة شائعة</div><div class="card" style="padding:2px 12px">' + FAQ.map(faqHTML).join('') + '</div></div>'
@@ -1977,7 +2001,7 @@ A.bhKind = k => {
   function addVideo(){
     var m = document.getElementById('main');
     if (!m || document.getElementById('nsVid')) return;
-    var url = appBase() + 'guide/school-setup.mp4?v=20261219c';
+    var url = appBase() + 'guide/school-setup.mp4?v=20261219d';
     var box = document.createElement('div');
     box.className = 'card'; box.id = 'nsVid'; box.style.marginTop = '8px';
     box.innerHTML = '<h3 style="margin-top:0">' + icon('eye', 'sm') + ' شاهد قبل ما تبدي: شرح إنشاء المدرسة</h3>'
@@ -5017,7 +5041,7 @@ A.bhKind = k => {
       var open = vb.style.display === 'none';
       vb.style.display = open ? '' : 'none';
       var v = vb.querySelector('video');
-      if (open) { if (!v.poster) v.poster = appBase() + 'guide/teacher-portal.webp'; try { var p = v.play(); if (p && p.catch) p.catch(function(){}); } catch (x) {} vb.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+      if (open) { if (!v.poster) v.poster = 'guide/teacher-portal.webp'; try { var p = v.play(); if (p && p.catch) p.catch(function(){}); } catch (x) {} vb.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
       else { try { v.pause(); } catch (x) {} }
     };
     document.getElementById('tpVidCopy').onclick = function(){
@@ -5410,78 +5434,35 @@ A.bhKind = k => {
 })();
 
 
-// ---------- بوابة الإدارة: زر «فيديوهات شرح بوابة الإدارة» بالواجهة الرئيسية، بين «ابدأ من هنا» والأيقونات ----------
-// طلب لؤي (19 كانون الأول 2026): فيديو إنشاء المدرسة ينتهي بدخول البوابة، والباقي مقاطع قصيرة داخل بوابة الإدارة.
-// ملفات ثابتة بالموقع (guide/admin-*.mp4)، ما تتحمّل إلا لمن يضغط المدير تشغيل، وما تقرا أي شي من قاعدة البيانات
+// ---------- بوابة الإدارة: تنبيه أول دخول يدل المدير على «دليل الاستخدام» (مرة وحدة بكل جهاز، localStorage فقط، بدون قاعدة البيانات) ----------
 (function(){
-  var _a = VIEWS.admin;
-  if (typeof _a !== 'function') return;
-  var CLIPS = [
-    ['admin-classes', 'الصفوف والمواد', 'أول شي تسويه'],
-    ['admin-students', 'شؤون الطلبة', 'الطلبة وتوزيع الكودات'],
-    ['admin-teachers', 'الهيئة التدريسية', 'المدرسين وبطاقات الدخول'],
-    // 19 كانون الأول (طلب لؤي): «الدرجات وكل أيقونة بوابة الإدارة شنو شغلها»، بالتسلسل وبنفس ترتيب الأيقونات
-    ['admin-grades', 'الدرجات', 'رصد الدرجات ونشرها'],
-    ['admin-announce', 'التبليغات', 'تبليغ لأولياء الأمور'],
-    ['admin-summons', 'الاستدعاءات', 'استدعاء ولي أمر ومتابعته'],
-    ['admin-absence', 'الحضور والغياب', 'الغياب والإنذارات'],
-    ['admin-behavior', 'السلوك', 'ملاحظات وشهادات تقدير'],
-    ['admin-tables', 'الجداول', 'جدول الدروس والامتحانات'],
-    ['admin-calendar', 'التقويم المدرسي', 'المواعيد والعطل'],
-    ['admin-counsel', 'الإرشاد التربوي', 'حالات الطلاب'],
-    ['admin-log', 'سجل العمليات', 'منو سوّى شنو ومتى'],
-    ['admin-results', 'النتائج النهائية', 'ناجح، مكمل، راسب'],
-    ['admin-logins', 'سجل الدخول للمنصة', 'منو دخل من أولياء الأمور'],
-    ['admin-stats', 'الإحصائيات', 'نسب النجاح والغياب'],
-    ['admin-year', 'إغلاق السنة الدراسية', 'آخر السنة فقط'],
-    ['admin-settings', 'إعدادات المدرسة', 'رمز المدرسة والبيانات']
-  ];
-  var V = '?v=20261219c';
-  function addVid(){
-    var m = document.getElementById('main');
-    if (!m || document.getElementById('admVid')) return;
-    var tiles = document.getElementById('admTiles');
-    if (!tiles || tiles.parentNode !== m) return; // الواجهة الرئيسية فقط
-    var box = document.createElement('div');
-    box.id = 'admVid'; box.style.margin = '12px 0 4px';
-    var list = CLIPS.map(function(c, i){
-      return '<button type="button" class="admClip" data-i="' + i + '" style="display:flex;align-items:center;gap:10px;width:100%;margin-top:8px;padding:10px 12px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:inherit;text-align:right;cursor:pointer">'
-        + '<svg viewBox="0 0 24 24" width="28" height="28" style="flex:none" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#c5221f"/><path d="M10 8l6 4-6 4z" fill="#fff"/></svg>'
-        + '<span style="display:flex;flex-direction:column;gap:1px"><b style="font-size:14.5px">' + (i + 1) + '. ' + c[1] + '</b><span class="muted" style="font-size:12px">' + c[2] + '</span></span></button>';
-    }).join('');
-    box.innerHTML = '<button type="button" id="admVidBtn" style="display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border-radius:18px;border:2px solid var(--gold);background:var(--card);color:var(--ink);font:inherit;text-align:right;cursor:pointer">'
-      + '<svg viewBox="0 0 24 24" width="38" height="38" style="flex:none" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#c5221f"/><path d="M10 8l6 4-6 4z" fill="#fff"/></svg>'
-      + '<span style="display:flex;flex-direction:column;gap:2px"><b style="font-size:15.5px">فيديوهات شرح بوابة الإدارة</b>'
-      + '<span class="muted" style="font-size:12.5px">17 مقطع قصير بالتسلسل: من الصفوف لآخر أيقونة</span></span></button>'
-      + '<div id="admVidList" style="display:none">' + list
-      + '<div id="admVidBox" class="card" style="display:none;margin-top:8px"><b id="admVidT" style="display:block;text-align:center;margin-bottom:6px"></b>'
-      + '<video controls playsinline preload="none" style="width:100%;max-width:340px;display:block;margin:0 auto;border-radius:14px;background:#242b57;aspect-ratio:9/16"></video>'
-      + '<p class="muted small" style="text-align:center;margin:6px 0 0">لا يُحمَّل الفيديو إلا عند تشغيله.</p></div></div>';
-    m.insertBefore(box, tiles);
-    var lb = document.getElementById('admVidList'), vb = document.getElementById('admVidBox'), v = vb.querySelector('video');
-    document.getElementById('admVidBtn').onclick = function(){
-      var open = lb.style.display === 'none';
-      lb.style.display = open ? '' : 'none';
-      if (!open) { try { v.pause(); } catch (x) {} }
-    };
-    Array.prototype.forEach.call(box.querySelectorAll('.admClip'), function(b){
-      b.onclick = function(){
-        var c = CLIPS[+b.getAttribute('data-i')];
-        Array.prototype.forEach.call(box.querySelectorAll('.admClip'), function(x){ x.style.borderColor = x === b ? 'var(--gold)' : 'var(--line)'; });
-        document.getElementById('admVidT').textContent = c[1];
-        if (b.nextSibling !== vb) b.parentNode.insertBefore(vb, b.nextSibling); // الفيديو يطلع تحت المقطع اللي انضغط
-        vb.style.display = '';
-        v.poster = appBase() + 'guide/' + c[0] + '.webp';
-        v.src = appBase() + 'guide/' + c[0] + '.mp4' + V;
-        try { var p = v.play(); if (p && p.catch) p.catch(function(){}); } catch (x) {}
-        vb.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      };
-    });
-  }
-  VIEWS.admin = function(){
-    var r = _a.apply(this, arguments);
-    if (r && typeof r.then === 'function') return r.then(function(x){ addVid(); return x; });
-    addVid(); return r;
+  var _va = VIEWS.admin;
+  if (typeof _va !== 'function') return;
+  var key = function(){ return 'tk_guide_intro_' + (typeof SCHOOL_CODE !== 'undefined' ? SCHOOL_CODE : ''); };
+  A.tkgIntroDone = function(open){
+    try { localStorage.setItem(key(), '1'); } catch (x) {}
+    A.closeModal();
+    if (open) setTimeout(function(){
+      var t = document.querySelector('#admTiles .tile[data-k="guide"]');
+      if (t) t.click(); else VIEWS.admin('guide');
+    }, 250);
+  };
+  VIEWS.admin = async function(c){
+    var r = await _va.apply(this, arguments);
+    try {
+      if (!c && S.me && isManager() && !localStorage.getItem(key())) {
+        setTimeout(function(){
+          if (!document.getElementById('admTiles') || document.getElementById('modal')) return;
+          if (localStorage.getItem(key())) return;
+          openModal('أهلاً بيك ببوابة الإدارة',
+            '<p style="margin-top:0;line-height:1.9">قبل ما تبدي، افتح <b>«دليل الاستخدام»</b>. بيه فيديو قصير لكل أيقونة، مرقّمة من 1 إلى 17 بالترتيب: من إضافة الصفوف لآخر أيقونة، ويّا الشرح المكتوب.</p>'
+            + '<div class="btns"><button class="btn pri" onclick="A.tkgIntroDone(1)">' + icon('book', 'sm') + 'افتح الدليل</button>'
+            + '<button class="btn" onclick="A.tkgIntroDone(0)">لاحقاً</button></div>',
+            { onClose: function(){ try { localStorage.setItem(key(), '1'); } catch (x) {} } });
+        }, 700);
+      }
+    } catch (x) {}
+    return r;
   };
 })();
 boot(); </script> </body> </html> 
