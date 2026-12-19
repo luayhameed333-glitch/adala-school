@@ -1975,7 +1975,7 @@ A.bhKind = k => {
   function addVideo(){
     var m = document.getElementById('main');
     if (!m || document.getElementById('nsVid')) return;
-    var url = appBase() + 'guide/school-setup.mp4?v=20261219b';
+    var url = appBase() + 'guide/school-setup.mp4?v=20261219c';
     var box = document.createElement('div');
     box.className = 'card'; box.id = 'nsVid'; box.style.marginTop = '8px';
     box.innerHTML = '<h3 style="margin-top:0">' + icon('eye', 'sm') + ' شاهد قبل ما تبدي: شرح إنشاء المدرسة</h3>'
@@ -5415,11 +5415,26 @@ A.bhKind = k => {
   var _a = VIEWS.admin;
   if (typeof _a !== 'function') return;
   var CLIPS = [
-    ['admin-classes', 'إضافة الصفوف والمواد', 'دقيقة تقريباً'],
-    ['admin-students', 'إضافة الطلبة وتوزيع الكودات', 'دقيقة تقريباً'],
-    ['admin-teachers', 'إضافة المدرسين وبطاقات الدخول', 'دقيقة تقريباً']
+    ['admin-classes', 'الصفوف والمواد', 'أول شي تسويه'],
+    ['admin-students', 'شؤون الطلبة', 'الطلبة وتوزيع الكودات'],
+    ['admin-teachers', 'الهيئة التدريسية', 'المدرسين وبطاقات الدخول'],
+    // 19 كانون الأول (طلب لؤي): «الدرجات وكل أيقونة بوابة الإدارة شنو شغلها»، بالتسلسل وبنفس ترتيب الأيقونات
+    ['admin-grades', 'الدرجات', 'رصد الدرجات ونشرها'],
+    ['admin-announce', 'التبليغات', 'تبليغ لأولياء الأمور'],
+    ['admin-summons', 'الاستدعاءات', 'استدعاء ولي أمر ومتابعته'],
+    ['admin-absence', 'الحضور والغياب', 'الغياب والإنذارات'],
+    ['admin-behavior', 'السلوك', 'ملاحظات وشهادات تقدير'],
+    ['admin-tables', 'الجداول', 'جدول الدروس والامتحانات'],
+    ['admin-calendar', 'التقويم المدرسي', 'المواعيد والعطل'],
+    ['admin-counsel', 'الإرشاد التربوي', 'حالات الطلاب'],
+    ['admin-log', 'سجل العمليات', 'منو سوّى شنو ومتى'],
+    ['admin-results', 'النتائج النهائية', 'ناجح، مكمل، راسب'],
+    ['admin-logins', 'سجل الدخول للمنصة', 'منو دخل من أولياء الأمور'],
+    ['admin-stats', 'الإحصائيات', 'نسب النجاح والغياب'],
+    ['admin-year', 'إغلاق السنة الدراسية', 'آخر السنة فقط'],
+    ['admin-settings', 'إعدادات المدرسة', 'رمز المدرسة والبيانات']
   ];
-  var V = '?v=20261219';
+  var V = '?v=20261219c';
   function addVid(){
     var m = document.getElementById('main');
     if (!m || document.getElementById('admVid')) return;
@@ -5435,7 +5450,7 @@ A.bhKind = k => {
     box.innerHTML = '<button type="button" id="admVidBtn" style="display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border-radius:18px;border:2px solid var(--gold);background:var(--card);color:var(--ink);font:inherit;text-align:right;cursor:pointer">'
       + '<svg viewBox="0 0 24 24" width="38" height="38" style="flex:none" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#c5221f"/><path d="M10 8l6 4-6 4z" fill="#fff"/></svg>'
       + '<span style="display:flex;flex-direction:column;gap:2px"><b style="font-size:15.5px">فيديوهات شرح بوابة الإدارة</b>'
-      + '<span class="muted" style="font-size:12.5px">3 مقاطع قصيرة: الصفوف، الطلبة والكودات، المدرسين</span></span></button>'
+      + '<span class="muted" style="font-size:12.5px">17 مقطع قصير بالتسلسل: من الصفوف لآخر أيقونة</span></span></button>'
       + '<div id="admVidList" style="display:none">' + list
       + '<div id="admVidBox" class="card" style="display:none;margin-top:8px"><b id="admVidT" style="display:block;text-align:center;margin-bottom:6px"></b>'
       + '<video controls playsinline preload="none" style="width:100%;max-width:340px;display:block;margin:0 auto;border-radius:14px;background:#242b57;aspect-ratio:9/16"></video>'
@@ -5452,6 +5467,7 @@ A.bhKind = k => {
         var c = CLIPS[+b.getAttribute('data-i')];
         Array.prototype.forEach.call(box.querySelectorAll('.admClip'), function(x){ x.style.borderColor = x === b ? 'var(--gold)' : 'var(--line)'; });
         document.getElementById('admVidT').textContent = c[1];
+        if (b.nextSibling !== vb) b.parentNode.insertBefore(vb, b.nextSibling); // الفيديو يطلع تحت المقطع اللي انضغط
         vb.style.display = '';
         v.poster = appBase() + 'guide/' + c[0] + '.webp';
         v.src = appBase() + 'guide/' + c[0] + '.mp4' + V;
