@@ -1918,6 +1918,8 @@ A.bhKind = k => {
     var tiles = TILES.filter(function(o){ return o[0] !== 'counsel' || canCounsel() || can('counsel'); });
     c.innerHTML = '<div class="tkg-srch" style="position:sticky"><div style="position:relative">' + icon('search', 'sm') + '<input class="in" id="tkgQ" type="search" placeholder="ابحث بكلمة، مثل: غياب، كود، رمز" oninput="A.tkgFind(this.value)" autocomplete="off"></div></div>'
       + '<div id="tkgBody">'
+      // 19 كانون الأول (طلب لؤي): سطر يدل المدير على زر الفيديوهات، والدليل نفسه يبقى بدون فيديوهات
+      + '<div class="tkg-sec tkg-keep"><div class="card" style="padding:10px 14px;border:2px solid var(--gold)"><b>فيديوهات الشرح:</b> كل أيقونة إلها مقطع قصير، تلگاها بزر «فيديوهات شرح بوابة الإدارة» بأول الواجهة الرئيسية لبوابة الإدارة، فوق الأيقونات.</div></div>'
       + '<div class="tkg-sec">' + stepsHTML() + '</div>'
       + '<div class="tkg-sec"><div class="sec-t">شرح الأيقونات</div><div class="card" style="padding:2px 12px">' + tiles.map(tileHTML).join('') + '</div></div>'
       + '<div class="tkg-sec"><div class="sec-t">أسئلة شائعة</div><div class="card" style="padding:2px 12px">' + FAQ.map(faqHTML).join('') + '</div></div>'
