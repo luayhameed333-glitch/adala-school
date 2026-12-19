@@ -1975,11 +1975,11 @@ A.bhKind = k => {
   function addVideo(){
     var m = document.getElementById('main');
     if (!m || document.getElementById('nsVid')) return;
-    var url = appBase() + 'guide/school-setup.mp4';
+    var url = appBase() + 'guide/school-setup.mp4?v=20261219';
     var box = document.createElement('div');
     box.className = 'card'; box.id = 'nsVid'; box.style.marginTop = '8px';
     box.innerHTML = '<h3 style="margin-top:0">' + icon('eye', 'sm') + ' شاهد قبل ما تبدي: شرح إنشاء المدرسة</h3>'
-      + '<p class="muted small" style="margin-top:0">فيديو 8 دقائق يشرح كل شي من الصفر: إنشاء المدرسة بحساب Gmail، حساب الإدارة، إضافة الصفوف والطلاب والمدرسين. يتحمّل بس لمن تضغط تشغيل (حوالي 10 ميگا).</p>'
+      + '<p class="muted small" style="margin-top:0">فيديو 7 دقائق يشرح كل شي من الصفر: إنشاء المدرسة بحساب Gmail، حساب الإدارة، إضافة الصفوف والطلاب والمدرسين. يتحمّل بس لمن تضغط تشغيل (حوالي 9 ميگا).</p>'
       + '<video src="' + url + '" poster="' + appBase() + 'guide/school-setup.webp" controls playsinline preload="none" style="width:100%;max-width:360px;display:block;margin:8px auto 0;border-radius:14px;background:#242b57;aspect-ratio:9/16"></video>'
       + '<div class="btns" style="justify-content:center;margin-top:8px"><button class="btn sm" onclick="navigator.clipboard&&navigator.clipboard.writeText(\'' + url + '\');toast(\'تم نسخ رابط الفيديو\')">' + icon('copy', 'sm') + 'نسخ رابط الفيديو</button></div>';
     m.insertBefore(box, m.firstChild);
@@ -2782,7 +2782,7 @@ A.bhKind = k => {
     box.className = 'card'; box.id = 'nsColab'; box.style.marginTop = '8px';
     // 16 كانون الأول: لؤي طلب «أقصى اختصار». الزر يفتح Colab مباشرة، والاسم ورقم المدرسة كلها داخل Colab (بدون صفحة الإعداد والزر الأزرق).
     box.innerHTML = '<h3 style="margin-top:0">' + icon('layers', 'sm') + ' طريقة ثانية: عن طريق Google Colab</h3>'
-      + '<p class="muted small" style="margin-top:0">إذا زر Google فوق ما اشتغل، أو طلعتلك رسالة إن التطبيق وصل الحد، استعمل هذه الطريقة. تشتغل بموافقة جوجل نفسها، وتسوي نفس الشي: قاعدة بيانات مجانية للمدرسة داخل حسابك.</p>'
+      + '<p class="muted small" style="margin-top:0">إذا زر Google فوق ما اشتغل، استعمل هذه الطريقة. تشتغل بموافقة جوجل نفسها، وتسوي نفس الشي: قاعدة بيانات مجانية للمدرسة داخل حسابك.</p>'
       + '<ol class="small" style="margin:6px 0 10px;padding-inline-start:20px;line-height:1.9">'
       + '<li>اضغط الزر تحت، تنفتح صفحة Colab.</li>'
       + '<li>اكتب اسم المدرسة بالمربع واضغط ▶.</li>'
@@ -2809,7 +2809,7 @@ A.bhKind = k => {
   var SVG_MAIL = '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></svg>';
   var SVG_COLAB = '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="12" r="4.5"/><circle cx="16" cy="12" r="4.5"/></svg>';
   function vid(file, poster, note){
-    var url = appBase() + 'guide/' + file;
+    var url = appBase() + 'guide/' + file + '?v=20261219'; // 19 كانون الأول: الفيديوين انعادوا بعد توثيق Google، فالرابط يتغير حتى ما يطلع القديم من الذاكرة
     return '<video src="' + url + '" poster="' + appBase() + 'guide/' + poster + '" controls playsinline preload="none" style="width:100%;max-width:320px;display:block;margin:8px auto 0;border-radius:14px;background:#242b57;aspect-ratio:9/16"></video>'
       + '<p class="muted small" style="text-align:center;margin:4px 0 0">' + note + '</p>';
   }
@@ -2830,24 +2830,22 @@ A.bhKind = k => {
     var wrap = document.createElement('div');
     wrap.id = 'nsTiles'; wrap.style.marginTop = '8px';
     var tile = 'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:120px;padding:14px 8px;border-radius:18px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:800;font-size:14.5px;line-height:1.35;text-align:center;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.08)';
-    wrap.innerHTML = '<p class="muted small" style="margin:0 0 8px;text-align:center">اختار طريقة وحدة من الثنتين:</p>'
-      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'
-      + '<button type="button" class="nsT" data-k="g" style="' + tile + '"><span style="color:#c5221f">' + SVG_MAIL + '</span><span>إنشاء المدرسة بحساب Gmail</span><span class="muted" style="font-size:11.5px;font-weight:500">الطريقة الأولى</span></button>'
-      + '<button type="button" class="nsT" data-k="c" style="' + tile + '"><span style="color:#e8710a">' + SVG_COLAB + '</span><span>الطريقة الثانية عن طريق Colab</span><span class="muted" style="font-size:11.5px;font-weight:500">إذا الأولى ما اشتغلت</span></button>'
-      + '</div>'
-      + '<div class="card nsP" data-k="g" style="display:none;margin-top:10px">'
+    // 19 كانون الأول 2026: بعد موافقة Google على التوثيق، لؤي وافق «إي صغّره»: زر Google هو الطريق الوحيد البارز،
+    // وطريقة Colab صارت رابط صغير تحته («إذا ما اشتغل زر Google») يفتح نفس لوحتها القديمة بدون أي تغيير بشغلها.
+    wrap.innerHTML = '<div class="card nsP" data-k="g" style="margin-top:0">'
       +   '<h3 style="margin-top:0">إنشاء المدرسة بحساب Gmail</h3>'
       +   '<p class="muted small" style="margin-top:0">اكتب اسم المدرسة، واختر حساب Gmail المدرسة ووافق، والمنصة تسوي قاعدة البيانات وتجهزها كاملة وحدها.</p>'
       +   '<style>@keyframes nsGlow{0%,100%{box-shadow:0 0 0 0 rgba(201,162,39,.55)}50%{box-shadow:0 0 0 8px rgba(201,162,39,0)}}</style>'
       +   VBTN
       +   '<div class="nsVidBox" style="display:none;margin-bottom:10px">'
-      +     vid('school-setup.mp4', 'school-setup.webp', 'فيديو 8 دقائق يشرح من الصفر: إنشاء المدرسة، حساب الإدارة، الصفوف والطلاب والمدرسين.')
+      +     vid('school-setup.mp4', 'school-setup.webp', 'فيديو 7 دقائق يشرح من الصفر: إنشاء المدرسة، حساب الإدارة، الصفوف والطلاب والمدرسين.')
       +   '</div>'
       +   '<a class="btn pri block" href="' + setupHref + '">' + icon('school', 'sm') + 'ابدأ إنشاء المدرسة</a>'
       + '</div>'
+      + '<button type="button" class="nsT nsColabLink" data-k="c" style="display:block;width:100%;margin:12px 0 0;padding:6px;border:0;background:none;color:var(--muted);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer">إذا ما اشتغل زر Google: طريقة ثانية عن طريق Colab</button>'
       + '<div class="card nsP" data-k="c" style="display:none;margin-top:10px">'
       +   '<h3 style="margin-top:0">الطريقة الثانية: عن طريق Google Colab</h3>'
-      +   '<p class="muted small" style="margin-top:0">إذا الطريقة الأولى ما اشتغلت، أو طلعتلك رسالة إن التطبيق وصل الحد. تسوي نفس الشي: قاعدة بيانات مجانية للمدرسة داخل حسابك.</p>'
+      +   '<p class="muted small" style="margin-top:0">استعملها إذا زر Google ما اشتغل. تسوي نفس الشي: قاعدة بيانات مجانية للمدرسة داخل حسابك.</p>'
       +   VBTN
       +   '<div class="nsVidBox" style="display:none;margin-bottom:10px">'
       +     vid('colab-setup.mp4', 'colab-setup.webp', 'فيديو أقل من 3 دقائق يشرح الطريقة الثانية خطوة بخطوة، من «تسجيل مدرسة جديدة» إلى رقم المدرسة.')
@@ -2862,16 +2860,13 @@ A.bhKind = k => {
       + '</div>';
     if (anchor) m.insertBefore(wrap, anchor); else m.appendChild(wrap);
     old.forEach(function(el){ el.style.display = 'none'; });
+    // لوحة Google ظاهرة دائماً؛ الرابط الصغير يفتح لوحة Colab تحتها ويسكّرها
     var pick = function(k){
-      Array.prototype.forEach.call(wrap.querySelectorAll('.nsT'), function(b){
-        var on = b.getAttribute('data-k') === k;
-        b.style.borderColor = on ? 'var(--gold)' : 'var(--line)';
-        b.style.background = on ? 'rgba(201,162,39,.12)' : 'var(--card)';
-      });
-      Array.prototype.forEach.call(wrap.querySelectorAll('.nsP'), function(p){
-        p.style.display = p.getAttribute('data-k') === k ? '' : 'none';
-        if (p.style.display === 'none') Array.prototype.forEach.call(p.querySelectorAll('video'), function(v){ try { v.pause(); } catch (e) {} });
-      });
+      var cp = wrap.querySelector('.nsP[data-k="c"]'), lk = wrap.querySelector('.nsColabLink');
+      var open = k === 'c' && cp.style.display === 'none';
+      cp.style.display = open ? '' : 'none';
+      if (lk) lk.style.display = open ? 'none' : 'block';
+      if (!open) { Array.prototype.forEach.call(cp.querySelectorAll('video'), function(v){ try { v.pause(); } catch (e) {} }); return; }
       var p = wrap.querySelector('.nsP[data-k="' + k + '"]');
       if (p && p.scrollIntoView) setTimeout(function(){ p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30);
     };
