@@ -4996,15 +4996,17 @@ A.bhKind = k => {
 })();
 
 
-// ---------- زر النشر بشاشة الدرجات: «نشر لأولياء الأمور وحفظ في سجل المدرس» (الزر نفسه ينشر، والدرجات المنشورة تطلع بسجل المدرس) ----------
+// ---------- زر النشر بشاشة الدرجات: «نشر لأولياء الأمور» وتحته سطر صغير «ويُحفظ في سجل المدرس» (الزر نفسه ينشر، والدرجات المنشورة تطلع بسجل المدرس) ----------
+// كان النص الطويل ينكسر على 3 أسطر فيطول الشريط السفلي ويغطي آخر الطلاب واسم المبرمج، فصار سطر واحد + سطر صغير
 (function(){
   var OLD = 'نشر لأولياء الأمور', NEW = 'نشر لأولياء الأمور وحفظ في سجل المدرس', pend = false;
   function fix(){
     pend = false;
     var b = document.getElementById('pubBtn'); if (!b) return;
-    if (b.textContent.indexOf(NEW) >= 0) return;
-    var w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT, null), n;
-    while ((n = w.nextNode())) { if (n.nodeValue.indexOf(OLD) >= 0) { n.nodeValue = n.nodeValue.replace(OLD, NEW); b.style.whiteSpace = 'normal'; break; } }
+    if (b.querySelector('.tk-pb')) return;
+    if ((b.textContent || '').indexOf(OLD) < 0) return; // حالة «جارٍ النشر» وغيرها تبقى كما هي
+    b.innerHTML = (typeof icon === 'function' ? icon('upload', 'sm') : '') + '<span class="tk-pb"><b>نشر لأولياء الأمور</b><small>ويُحفظ في سجل المدرس</small></span>';
+    b.setAttribute('aria-label', NEW); b.title = NEW;
   }
   try {
     new MutationObserver(function(){ if (!pend) { pend = true; setTimeout(fix, 0); } }).observe(document.body || document.documentElement, { childList: true, subtree: true });
@@ -5617,5 +5619,105 @@ A.bhKind = k => {
   }
   wrapG(ADM);
   if (typeof TCH === 'object') wrapG(TCH);
+})();
+
+// ---------- ترتيب شاشة إدخال الدرجات والشريط السفلي (حفظ مسودة / نشر) ----------
+// 1) الشريط السفلي الثابت ما يغطي شي: نقيس ارتفاعه الحقيقي ونخلي فراغ بقدره تحت الصفحة (آخر طالب واسم المبرمج يطلعون فوقه). يشمل كل الشاشات اللي بيها هذا الشريط.
+// 2) أعلى شاشة الدرجات أخف: الملاحظة الطويلة تصير سطر واحد وزر «المزيد»، بطاقة الامتحان المنشور أصغر، وزر الإدخال السريع أصغر.
+// شكل فقط: ما يتغير أي حساب أو قراءة أو كتابة بقاعدة البيانات أو طريقة النشر.
+(function(){
+  var css = document.createElement('style');
+  css.id = 'tk-tidy-grades';
+  css.textContent = ''
+    + '.sticky-act{padding:8px 12px calc(8px + env(safe-area-inset-bottom));gap:8px}'
+    + '.sticky-act .btn{min-height:50px;padding:6px 10px;font-size:14.5px;gap:6px}'
+    + '.sticky-act #pubBtn{flex:1.45;max-width:420px;white-space:nowrap!important}'
+    + '.tk-pb{display:flex;flex-direction:column;align-items:flex-start;line-height:1.2;min-width:0}'
+    + '.tk-pb b{font-size:14.5px;font-weight:800;white-space:nowrap}'
+    + '.tk-pb small{font-size:11.5px;font-weight:500;opacity:.88;white-space:nowrap}'
+    + 'body:has(.sticky-act) .devf{padding-bottom:calc(var(--tk-sab, calc(76px + env(safe-area-inset-bottom))) + 14px)}'
+    + 'body:has(.sticky-act) .wrap:not(:has(+ .devf)),body:has(.sticky-act) .wrap:has(.devs){padding-bottom:calc(var(--tk-sab, calc(76px + env(safe-area-inset-bottom))) + 18px)}'
+    + 'body:has(.sticky-act) .toast{bottom:calc(var(--tk-sab, calc(76px + env(safe-area-inset-bottom))) + 10px)}'
+    // ملاحظة «أدخل الدرجة النهائية لكل شهر»: سطر واحد + المزيد
+    + '#tkMaxNote.tk-mn{padding:10px 12px;margin-bottom:10px}'
+    + '.tk-mn-h{display:flex;align-items:center;gap:8px}'
+    + '.tk-mn-h b{flex:1;min-width:0;font-size:13.5px;line-height:1.5;color:var(--pri)}'
+    + '.tk-mn-h b .ic{vertical-align:-4px}'
+    + '.tk-mn-t{flex:none;border:0;background:var(--soft);color:var(--pri2);font:inherit;font-size:12.5px;font-weight:700;padding:5px 10px;border-radius:9px;cursor:pointer}'
+    + '.tk-mn-x{display:none}.tk-mn.open .tk-mn-x{display:block}'
+    // بطاقة الامتحان المنشور أصغر
+    + '.gfix{padding:10px 12px;margin-bottom:10px}'
+    + '.gfix>b{display:block;font-size:13.5px;line-height:1.5}'
+    + '.gfix-b{margin-top:8px;gap:6px}'
+    + '.gfix-b .btn{min-height:50px;padding:6px 4px;font-size:12.5px;gap:2px}'
+    + '@media (max-width:380px){.gfix-b{grid-template-columns:1fr 1fr 1fr}.gfix-b .btn{font-size:12px}}'
+    // زر الإدخال السريع أصغر (سطر واحد)
+    + '.tkq-start{padding:8px 12px;gap:10px;border-radius:12px;margin-bottom:10px}'
+    + '.tkq-start .tkq-si{width:34px;height:34px;border-radius:10px}'
+    + '.tkq-start .tkq-si .ic{width:20px;height:20px}'
+    + '.tkq-start .tkq-st b{font-size:14.5px}'
+    + '.tkq-start .tkq-st small{display:none}'
+    + '.tkq-start .tkq-go{margin-inline-start:auto;font-size:12px;font-weight:700;opacity:.9;white-space:nowrap}'
+    // تبويبات «إدخال سريع / لصق ذكي / سجل المدرس» بسطر واحد
+    + '.seg:has(button[onclick*="gtab"]) button{white-space:nowrap;padding:9px 4px;font-size:13.5px;gap:4px}'
+    + '@media (max-width:400px){.seg:has(button[onclick*="gtab"]) button .ic{display:none}}'
+    // صف الطالب: خانة الدرجة أضيق شوية بالموبايل حتى ياخذ الاسم مكان أكثر
+    + '@media (max-width:420px){.gr input{width:68px}.gr .ab{width:38px}}';
+  (document.head || document.documentElement).appendChild(css);
+
+  // ارتفاع الشريط السفلي الحقيقي (مع حافة الشاشة السفلية) → --tk-sab
+  var ro = null, seen = null, pend = false;
+  function setH(el){
+    var h = el ? Math.ceil(el.getBoundingClientRect().height) : 0;
+    if (h > 0) document.documentElement.style.setProperty('--tk-sab', h + 'px');
+    else document.documentElement.style.removeProperty('--tk-sab');
+  }
+  function watchBar(){
+    pend = false;
+    var el = document.querySelector('.sticky-act');
+    if (el === seen) { if (el) setH(el); return; }
+    if (ro) { try { ro.disconnect(); } catch (e) {} }
+    seen = el; setH(el);
+    if (el && typeof ResizeObserver === 'function') { ro = new ResizeObserver(function(){ setH(seen); }); ro.observe(el); }
+  }
+
+  // أعلى شاشة الدرجات
+  function tidyNote(){
+    var n = document.getElementById('tkMaxNote');
+    if (!n || n.classList.contains('tk-mn')) return;
+    var title = n.querySelector(':scope > b');
+    if (!title) return;
+    n.classList.add('tk-mn');
+    var more = document.createElement('div'); more.className = 'tk-mn-x';
+    var kids = Array.prototype.slice.call(n.children);
+    kids.forEach(function(k){
+      if (k === title || k.tagName === 'INPUT') return;
+      if (k.tagName === 'P' && /منشورة سابقاً/.test(k.textContent || '')) return; // تبقى ظاهرة
+      more.appendChild(k);
+    });
+    var head = document.createElement('div'); head.className = 'tk-mn-h';
+    title.innerHTML = (typeof icon === 'function' ? icon('info', 'sm') : '') + ' مهم: أدخل الدرجة النهائية لكل شهر من 100، وليس درجة الورقة';
+    var t = document.createElement('button'); t.type = 'button'; t.className = 'tk-mn-t'; t.textContent = 'المزيد';
+    t.onclick = function(){ var o = n.classList.toggle('open'); t.textContent = o ? 'إخفاء' : 'المزيد'; };
+    n.insertBefore(head, n.firstChild);
+    head.appendChild(title); head.appendChild(t);
+    head.parentNode.insertBefore(more, head.nextSibling);
+    n.style.borderRight = '4px solid var(--pri)';
+  }
+  function tidyQuick(){
+    var q = document.getElementById('tkqStart');
+    if (!q || q.dataset.tkt) return;
+    q.dataset.tkt = '1';
+    var b = q.querySelector('.tkq-st b');
+    if (b) b.textContent = 'إدخال سريع بالأرقام أو بالصوت';
+    q.setAttribute('aria-label', 'إدخال سريع: لوحة الأرقام والإدخال الصوتي، يظهر اسم كل طالب بخط كبير وينتقل تلقائياً إلى الطالب التالي');
+    if (!q.querySelector('.tkq-go')) { var g = document.createElement('span'); g.className = 'tkq-go'; g.textContent = 'ابدأ ‹'; q.appendChild(g); }
+  }
+  function run(){ try { watchBar(); } catch (e) {} try { tidyNote(); } catch (e) {} try { tidyQuick(); } catch (e) {} }
+  try {
+    new MutationObserver(function(){ if (!pend) { pend = true; setTimeout(run, 0); } }).observe(document.body || document.documentElement, { childList: true, subtree: true });
+  } catch (e) {}
+  addEventListener('resize', function(){ if (seen) setH(seen); });
+  run();
 })();
 boot(); </script> </body> </html> 
