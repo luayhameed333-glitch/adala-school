@@ -104,11 +104,29 @@
   }
   function close(){ var o = document.getElementById('tk-sheet'); if (o) o.remove(); }
 
+
+  /* آيفون من داخل فيسبوك/واتساب/كروم: زر «افتح بـ Safari» ينسخ الرابط ويفتح Safari مباشرة */
+  var SAFARI_ICON = '<svg class="tk-sfi" viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="14" fill="#fff"/><circle cx="32" cy="32" r="25" fill="#1a8cf0"/><g stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".9"><path d="M32 9v5M32 50v5M9 32h5M50 32h5M15.7 15.7l3 3M45.3 45.3l3 3M48.3 15.7l-3 3M18.7 45.3l-3 3"/></g><path d="M44.5 19.5L35 35 29 29z" fill="#ff3b30"/><path d="M19.5 44.5L29 29l6 6z" fill="#fff"/><circle cx="32" cy="32" r="2.2" fill="#1d2140"/></svg>';
+  function sfBtn(){ return '<button type="button" class="tk-sf" data-tk-sf="1">' + SAFARI_ICON + '<span>افتح بـ Safari</span></button><p class="tk-sfm" hidden></p>'; }
+  function safariJump(btn){
+    var url = startHref.split('#')[0], msg = btn.parentNode.querySelector('.tk-sfm'), copied = false;
+    try { var t = document.createElement('textarea'); t.value = url; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); t.setSelectionRange(0, url.length); copied = document.execCommand('copy'); document.body.removeChild(t); } catch(x){}
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(url).then(function(){}, function(){}); copied = true; } } catch(x){}
+    if (msg) { msg.hidden = false; msg.innerHTML = '<span class="tk-spin"></span>جاري فتح Safari...'; }
+    try { location.href = 'x-safari-' + url; } catch(x){}
+    setTimeout(function(){
+      if (document.visibilityState === 'hidden' || !msg) return;
+      msg.innerHTML = (copied ? '<b style="color:#1f8a4c">✓ نسخت لك الرابط.</b> ' : '')
+        + 'إذا ما انفتح Safari: افتح تطبيق <b>Safari</b> من شاشتك، واضغط ضغطة مطوّلة على مكان كتابة العنوان، واختار <b>لصق وانتقال</b>.';
+    }, 1800);
+  }
+  document.addEventListener('click', function(e){ var b = e.target && e.target.closest && e.target.closest('[data-tk-sf]'); if (b) { e.preventDefault(); e.stopPropagation(); safariJump(b); } }, true);
+
   function iosSheet(){
-    var safari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|YaBrowser|DuckDuckGo|GSA\/|FBAN|FBAV|Instagram|Line\/|Snapchat|Telegram|WhatsApp/i.test(ua);
+    var safari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|YaBrowser|DuckDuckGo|GSA\/|FBAN|FBAV|FB_IAB|Instagram|Line\/|Snapchat|Telegram|WhatsApp/i.test(ua); if (tkInApp) safari = false;
     sheet('<h3>تثبيت التطبيق على الآيفون</h3>'
       + '<p>ثلاث خطوات من متصفح Safari، وتصير أيقونة تكامل على شاشتك وتنفتح مثل أي تطبيق.</p>'
-      + (safari ? '' : '<div class="tk-note">إنت فاتح المنصة من غير Safari. افتح الرابط بمتصفح <b>Safari</b> (البوصلة الزرقاء) وبعدها سوّي الخطوات.</div>')
+      + (safari ? '' : '<div class="tk-note">إنت فاتح المنصة من داخل تطبيق ثاني. الإضافة تصير بس من متصفح <b>Safari</b>. اضغط الزر وراح ينفتح Safari، وبعدها سوّي الخطوات.' + sfBtn() + '</div>')
       + '<ol><li>اضغط زر <b>المشاركة</b> ' + ICON_SHARE + ' أسفل الشاشة (بالآيباد يكون فوق). إذا ما شفته، اضغط زر النقاط <b>⋯</b> وبعدها <b>مشاركة</b>.</li>'
       + '<li>انزل بالقائمة واختار <b>إضافة إلى الشاشة الرئيسية</b> ' + ICON_ADD + '</li>'
       + '<li>اضغط <b>إضافة</b> فوق. راح تطلع أيقونة <b>تكامل</b> على شاشتك، ومنها تفتح المنصة دائماً.</li></ol>');
@@ -209,6 +227,8 @@
   /* ===== دليل رابط الطالب: قبل الدرجات، ثبّت التطبيق ثم فعّل الإشعارات (مع خيار المتابعة بالمتصفح) ===== */
   var inApp = /FBAN|FBAV|FB_IAB|Instagram|Line\/|Snapchat|Telegram|WhatsApp|; wv\)/i.test(ua);
   var iosSafari = isIOS && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|YaBrowser|DuckDuckGo|GSA\/|FBAN|FBAV|Instagram|Line\/|Snapchat|Telegram|WhatsApp/i.test(ua);
+  /* للمعاينة فقط: ?tkinapp=1 يعرض الصفحة كأنها مفتوحة من داخل فيسبوك */
+  var tkInApp = startQ.get('tkinapp') === '1'; if (tkInApp) iosSafari = false;
   var gPhase = '', gTimer = null, gFail = false;
   var gcss = '#tk-guide{position:fixed;inset:0;z-index:99998;background:var(--bg,#f4f6f6);overflow:auto;direction:rtl;font-family:inherit;line-height:1.8;color:var(--ink,#14302b)}'
     + '#tk-guide .g-in{max-width:480px;margin:0 auto;padding:22px 18px calc(24px + env(safe-area-inset-bottom))}'
@@ -245,8 +265,7 @@
 
   function gInstallBody(){
     if (isIOS) {
-      if (!iosSafari) return '<div class="g-note" style="margin-top:0">التثبيت بالآيفون يشتغل من متصفح <b>Safari</b> فقط (البوصلة الزرقاء). انسخ الرابط وافتحه بـ Safari.</div>'
-        + '<button type="button" class="g-b" data-g="copy">نسخ الرابط</button>';
+      if (!iosSafari) return '<div class="g-note" style="margin-top:0">التثبيت بالآيفون يصير بس من متصفح <b>Safari</b>. اضغط الزر وراح ينفتح Safari، وبعدها سوّي الخطوات.</div>' + sfBtn();
       return '<ol><li>اضغط زر <b>المشاركة</b> ' + ICON_SHARE + ' أسفل الشاشة. إذا ما شفته، اضغط <b>⋯</b> وبعدها <b>مشاركة</b>.</li>'
         + '<li>انزل بالقائمة واختار <b>إضافة إلى الشاشة الرئيسية</b> ' + ICON_ADD + '</li>'
         + '<li>اضغط <b>إضافة</b>، وبعدها افتح أيقونة <b>تكامل</b> من شاشتك. هناك تفعّل الإشعارات وتشوف الدرجات.</li></ol>';
@@ -371,7 +390,7 @@
   document.addEventListener('click', function(e){ var b = e.target && e.target.closest && e.target.closest('.tk-inst'); if (b) { e.preventDefault(); if (isIOS) iosStart(); onClick(); } });
 
   function start(){
-    var st = document.createElement('style'); st.id = 'tk-install-css'; st.textContent = css + gcss; document.head.appendChild(st);
+    var st = document.createElement('style'); st.id = 'tk-install-css'; st.textContent = css + gcss + '.tk-sf{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:10px;border:0;border-radius:14px;padding:10px 12px;background:#0a7aff;color:#fff;font:inherit;font-size:17px;font-weight:800;cursor:pointer;box-shadow:0 4px 14px rgba(10,122,255,.3)}.tk-sfi{width:40px;height:40px;flex:none;}.tk-sfm{margin:8px 0 0;font-size:14px;line-height:1.8}.tk-spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-left-color:transparent;border-radius:50%;animation:tksr 1s linear infinite;vertical-align:-2px;margin-left:6px}@keyframes tksr{to{transform:rotate(360deg)}}'; document.head.appendChild(st);
     new MutationObserver(soon).observe(document.body, { childList: true, subtree: true });
     place(); try { guide(); } catch(e){}
   }
