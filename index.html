@@ -5725,4 +5725,43 @@ A.bhKind = k => {
   addEventListener('resize', function(){ if (seen) setH(seen); });
   run();
 })();
+/* التبليغات: نفس كلمات الدرجات «اطّلع / لم يطّلع بعد» وعدّاد «اطّلع X من Y من أولياء الأمور». الكلمات والشكل فقط، الحساب كما هو. */
+(function(){
+  var om0 = openModal;
+  openModal = function(t){
+    if (t === 'مشاهدة التبليغ') arguments[0] = 'الاطّلاع على التبليغ';
+    return om0.apply(this, arguments);
+  };
+  var ar0 = annRow;
+  annRow = function(){
+    return String(ar0.apply(this, arguments)).replace('من شاهده؟', 'من اطّلع عليه؟');
+  };
+  annSeenRender = function(c){
+    var e = S.annR, f = e.all.length, g = e.seen.length, h = f ? Math.round(g / f * 100) : 0;
+    var i = new Set(e.all.map(function(o){ return o.cls + o.sec; })).size > 1;
+    var seenTab = S.annTab === 'seen', j = seenTab ? e.seen : e.not;
+    var m = $('#mdb'); if (!m) return;
+    m.innerHTML = '<p style="margin:0 0 8px"><b>' + esc(c.title) + '</b>' + (c.subj ? ' · ' + esc(c.subj) : '') + '<br><small class="muted">' + esc(scopeText(c.scope)) + ' · ' + fmtDT(c.at) + '</small></p>'
+      + '<div class="row nw" style="gap:8px"><b class="grow" style="font-size:15px">' + icon('eye', 'sm') + ' اطّلع ' + g + ' من ' + f + ' من أولياء الأمور</b><span class="muted small">' + h + '٪</span></div>'
+      + '<div style="height:8px;border-radius:8px;background:var(--line);overflow:hidden;margin:8px 0 12px"><div style="height:100%;width:' + h + '%;background:var(--ok)"></div></div>'
+      + '<div class="seg" style="margin-bottom:10px"><button class="' + (seenTab ? '' : 'on') + '" onclick="A.annTab(\'not\')">لم يطّلعوا بعد (' + e.not.length + ')</button><button class="' + (seenTab ? 'on' : '') + '" onclick="A.annTab(\'seen\')">اطّلعوا (' + g + ')</button></div>'
+      + '<div style="max-height:50vh;overflow:auto">' + (j.length ? j.map(function(o, q){
+          return '<div class="li"><span class="num">' + (q + 1) + '</span><div class="t"><b style="font-weight:600">' + esc(o.name) + '</b>' + (i ? '<small>' + esc(clsName(o.cls)) + ' / ' + esc(o.sec) + '</small>' : '') + '</div>'
+            + (seenTab ? '<span class="tag ok">اطّلع</span>' : '<span class="tag">لم يطّلع بعد</span>') + '</div>';
+        }).join('') : emptyHTML(seenTab ? 'لم يطّلع عليه أحد بعد' : 'جميع أولياء الأمور اطّلعوا على التبليغ', 'eye')) + '</div>'
+      + '<p class="hint">«اطّلع» تعني أن ولي الأمر فتح صفحة الطالب في التطبيق بعد نشر التبليغ.</p>';
+  };
+})();
+/* متابعة الاستدعاءات: نفس كلمات الدرجات والتبليغات «اطّلع / لم يطّلع بعد». الكلمات فقط. */
+(function(){
+  var sl0 = summonsList;
+  summonsList = async function(c){
+    var r = await sl0.apply(this, arguments);
+    try {
+      if (c && c.innerHTML.indexOf('تمت المشاهدة') + c.innerHTML.indexOf('لم يشاهدها بعد') > -2)
+        c.innerHTML = c.innerHTML.split('تمت المشاهدة').join('اطّلع').split('لم يشاهدها بعد').join('لم يطّلع بعد');
+    } catch (e) {}
+    return r;
+  };
+})();
 boot(); </script> </body> </html> 
