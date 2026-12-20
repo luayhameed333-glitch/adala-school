@@ -60,9 +60,11 @@ main{max-width:520px;margin:0 auto;padding:16px 14px 40px}
 .sf{background:#eaf4ff;border:1px solid #b9dcff;border-radius:14px;padding:12px;margin-top:12px}
 @media (prefers-color-scheme:dark){.sf{background:#14284a;border-color:#24477a}}
 .sf-t{margin:0;font-size:15px}
-.sf-btn{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;margin-top:10px;border:0;border-radius:16px;padding:12px;background:#0a7aff;color:#fff;font:inherit;font-size:19px;font-weight:800;cursor:pointer;box-shadow:0 4px 14px rgba(10,122,255,.35)}
+.sf-btn{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;margin-top:12px;border:0;border-radius:16px;padding:12px;background:#0a7aff;color:#fff;font:inherit;font-size:19px;font-weight:800;cursor:pointer;box-shadow:0 4px 14px rgba(10,122,255,.35)}
 .sf-ic{width:46px;height:46px;flex:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.25))}
 .sf-m{margin:10px 0 0;font-size:14px;background:var(--card);border-radius:10px;padding:8px 10px}
+.sf-l{display:flex;flex-direction:column;align-items:flex-start;line-height:1.35}.sf-l small{font-size:13px;font-weight:600;opacity:.9}
+.flash{animation:fl 1.4s ease 2}@keyframes fl{50%{box-shadow:0 0 0 4px #0a7aff}}
 [hidden]{display:none!important}
 footer{text-align:center;color:var(--muted);font-size:12px;padding:0 14px 24px}
 </style>
@@ -98,12 +100,10 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 14px 24px}
   <!-- آيفون وآيباد -->
   <section id="ios" hidden>
     <div class="card">
-      <h2>إضافة التطبيق للآيفون</h2>
-      <p class="mut">الآيفون ما يحتاج تحميل من المتجر. تضيف التطبيق لشاشتك الرئيسية بثلاث خطوات من متصفح Safari، ويشتغل مثل أي تطبيق.</p>
-      <div id="notSafari" class="sf" hidden>
-        <p class="sf-t">إنت فاتح الرابط من داخل تطبيق ثاني (فيسبوك أو واتساب أو غيره). الإضافة تصير بس من متصفح <b>Safari</b>.</p>
-        <button id="safariBtn" class="sf-btn" type="button">
-          <svg class="sf-ic" viewBox="0 0 64 64" aria-hidden="true">
+      <h2>ثبّت تطبيق تكامل</h2>
+      <p class="mut" style="margin:0">اختار نوع هاتفك:</p>
+      <button id="iosBtn" class="sf-btn" type="button">
+        <svg class="sf-ic" viewBox="0 0 64 64" aria-hidden="true">
             <defs><linearGradient id="sfg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3fc8ff"/><stop offset="1" stop-color="#0a64e6"/></linearGradient></defs>
             <rect x="2" y="2" width="60" height="60" rx="14" fill="#fff"/>
             <circle cx="32" cy="32" r="25" fill="url(#sfg)"/>
@@ -114,10 +114,14 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 14px 24px}
             <path d="M19.5 44.5L29 29l6 6z" fill="#fff"/>
             <circle cx="32" cy="32" r="2.2" fill="#1d2140"/>
           </svg>
-          <span>افتح بـ Safari</span>
-        </button>
-        <p id="sfMsg" class="sf-m" hidden></p>
-      </div>
+        <span class="sf-l"><span>ثبّت آيفون</span><small id="iosSub">ينفتح Safari وتكمل الإضافة</small></span>
+      </button>
+      <p id="sfMsg" class="sf-m" hidden></p>
+      <a class="btn ghost" href="./?install=1&amp;tkdev=android">ثبّت أندرويد</a>
+    </div>
+    <div class="card" id="iosSteps">
+      <h2 id="stepsT">خطوات الإضافة من Safari</h2>
+      <p id="notSafari" class="mut" style="margin:0" hidden>إنت فاتح الرابط من داخل تطبيق ثاني (فيسبوك أو واتساب أو غيره). الإضافة تصير بس من متصفح <b>Safari</b>، فاضغط <b>ثبّت آيفون</b> فوق وبعدها سوّي هاي الخطوات:</p>
       <ol class="steps">
         <li>اضغط زر <b>المشاركة</b>
           <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>
@@ -126,6 +130,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 14px 24px}
           <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg></li>
         <li>اضغط <b>إضافة</b> فوق، وراح تطلع أيقونة <b>تكامل</b> على شاشتك. افتحها وادخل رمز الطالب.</li>
       </ol>
+
       <a class="btn ghost" href="./">أو افتح المنصة من المتصفح هسه</a>
     </div>
   </section>
@@ -161,27 +166,28 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 14px 24px}
     location.replace('./?install=1' + (force ? '&tkdev=android' : ''));
   } else if (isIOS) {
     show('ios');
-    var safari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|YaBrowser|DuckDuckGo|GSA\/|FBAN|FBAV|Instagram|Line\/|Snapchat|Telegram|WhatsApp/i.test(ua);
-    if (!safari || /[?&]inapp=1\b/.test(location.search)) {
-      document.getElementById('notSafari').hidden = false;
-      document.getElementById('safariBtn').onclick = function(){
-        var url = location.origin + location.pathname, msg = document.getElementById('sfMsg');
-        // ننسخ الرابط أول شي، حتى لو ما انفتح Safari يلصقه ولي الأمر بسهولة
-        var copied = false;
-        try { var t = document.createElement('textarea'); t.value = url; t.setAttribute('readonly',''); t.style.position='fixed'; t.style.opacity='0'; document.body.appendChild(t); t.select(); t.setSelectionRange(0, url.length); copied = document.execCommand('copy'); document.body.removeChild(t); } catch(e){}
-        try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(url).then(function(){}, function(){}); copied = true; } } catch(e){}
-        msg.hidden = false;
-        msg.innerHTML = '<span class="spin"></span>جاري فتح Safari...';
-        // يفتح Safari مباشرة (آيفون بنظام 17 وأحدث)
-        location.href = 'x-safari-' + url;
-        setTimeout(function(){
-          if (document.visibilityState === 'hidden') return;
-          msg.innerHTML = (copied ? '<b class="ok">✓ نسخت لك الرابط.</b> ' : '')
-            + 'إذا ما انفتح Safari: افتح تطبيق <b>Safari</b> من شاشتك، واضغط ضغطة مطوّلة على مكان كتابة العنوان، واختار <b>لصق وانتقال</b>.'
-            + (copied ? '' : '<br>الرابط: <b dir="ltr">' + url + '</b>');
-        }, 1800);
-      };
-    }
+    var safari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|YaBrowser|DuckDuckGo|GSA\/|FBAN|FBAV|FB_IAB|Instagram|Line\/|Snapchat|Telegram|WhatsApp/i.test(ua);
+    if (/[?&]inapp=1\b/.test(location.search)) safari = false;
+    if (safari) document.getElementById('iosSub').textContent = 'إنت بـ Safari، سوّي الخطوات تحت';
+    else document.getElementById('notSafari').hidden = false;
+    document.getElementById('iosBtn').onclick = function(){
+      var st = document.getElementById('iosSteps');
+      if (safari) { st.scrollIntoView({ behavior: 'smooth', block: 'start' }); st.classList.remove('flash'); void st.offsetWidth; st.classList.add('flash'); return; }
+      var url = location.origin + location.pathname, msg = document.getElementById('sfMsg'), copied = false;
+      // ننسخ الرابط أول شي، حتى لو ما انفتح Safari يلصقه ولي الأمر بسهولة
+      try { var t = document.createElement('textarea'); t.value = url; t.setAttribute('readonly',''); t.style.position='fixed'; t.style.opacity='0'; document.body.appendChild(t); t.select(); t.setSelectionRange(0, url.length); copied = document.execCommand('copy'); document.body.removeChild(t); } catch(e){}
+      try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(url).then(function(){}, function(){}); copied = true; } } catch(e){}
+      msg.hidden = false;
+      msg.innerHTML = '<span class="spin"></span>جاري فتح Safari...';
+      // يفتح Safari مباشرة (آيفون بنظام 17 وأحدث)
+      location.href = 'x-safari-' + url;
+      setTimeout(function(){
+        if (document.visibilityState === 'hidden') return;
+        msg.innerHTML = (copied ? '<b class="ok">✓ نسخت لك الرابط.</b> ' : '')
+          + 'إذا ما انفتح Safari: افتح تطبيق <b>Safari</b> من شاشتك، واضغط ضغطة مطوّلة على مكان كتابة العنوان، واختار <b>لصق وانتقال</b>.'
+          + (copied ? '' : '<br>الرابط: <b dir="ltr">' + url + '</b>');
+      }, 1800);
+    };
   } else {
     show('other');
     setTimeout(function(){ location.replace('./'); }, 400);
