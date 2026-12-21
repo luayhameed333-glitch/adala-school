@@ -36,7 +36,11 @@ jobs:
         if: always()
         run: |
           mkdir -p android-app/out
-          cp android-app/app/build/outputs/apk/release/*.apk android-app/out/app-release-unsigned.apk 2>/dev/null || true
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "build-tools: $BT"
+          "$BT/zipalign" -P 16 -f 4 android-app/app/build/outputs/apk/release/app-release-unsigned.apk android-app/out/app-release-unsigned.apk || true
+          "$BT/zipalign" -c -P 16 4 android-app/out/app-release-unsigned.apk && echo aligned-ok || true
+          mkdir -p android-app/out/tools && cp "$BT/lib/apksigner.jar" android-app/out/tools/ || true
           tail -c 60000 build.log > android-app/out/build.log 2>/dev/null || true
           git config user.name "github-actions"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
