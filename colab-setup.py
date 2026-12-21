@@ -12,7 +12,7 @@ SITE = "https://tkamuledu.com/"
 RULES_SRC = "https://luayhameed333-glitch.github.io/adala-school/setup.html"
 LOCATION = "me-central1"
 STATE = "/content/tk_colab_state.json"
-VER = "c6"
+VER = "c7"
 
 try:
     import requests
@@ -923,6 +923,69 @@ def ask_name(st):
     return re.sub(r"\s+", " ", nm)[:80]
 
 
+_DUPW = {"مدرسه", "مدارس", "ثانويه", "اعداديه", "متوسطه", "ابتداييه", "روضه", "بنين", "بنات", "لبنين", "لبنات",
+         "مختلطه", "مسائيه", "صباحيه", "نموذجيه", "اهليه", "حكوميه"}
+
+
+def _ncore(t):
+    t = re.sub(r"[\u064B-\u065F\u0670\u0640]", "", str(t or ""))
+    for a, b in (("أ", "ا"), ("إ", "ا"), ("آ", "ا"), ("ٱ", "ا"), ("ة", "ه"), ("ى", "ي"), ("ؤ", "و"), ("ئ", "ي")):
+        t = t.replace(a, b)
+    t = re.sub(r"[^\u0621-\u064Aa-zA-Z0-9]+", " ", t).lower()
+    out = []
+    for w in t.split():
+        if len(w) > 3 and (w.startswith("ال") or w.startswith("لل")):
+            w = w[2:]
+        if w not in _DUPW:
+            out.append(w)
+    return out
+
+
+def _sim(a, b):
+    A, B = _ncore(a), _ncore(b)
+    if not A or not B:
+        return False
+    x, y = (A, B) if len(A) <= len(B) else (B, A)
+    return all(w in y for w in x) and (len(x) == len(y) or len("".join(x)) >= 4)
+
+
+def _dup_ok(st):
+    """21 كانون الأول: قبل ما نسوي مشروع جديد، نتأكد ماكو مدرسة شغالة على المنصة بنفس الاسم (حتى ما تنسوي نفس المدرسة مرتين)."""
+    try:
+        g = requests.get(CENTER_DOCS + "schools", params={"pageSize": 500, "mask.fieldPaths": ["name", "deleted"]}, timeout=30)
+        if not g.ok:
+            return True
+        names = []
+        for d in (_cj(g).get("documents") or []):
+            f = d.get("fields") or {}
+            if (f.get("deleted") or {}).get("booleanValue"):
+                continue
+            nm = (f.get("name") or {}).get("stringValue") or ""
+            if _sim(st.get("name", ""), nm):
+                names.append(nm)
+    except Exception:
+        return True
+    if not names:
+        return True
+    show(st, extra='<div style="background:#fff6e0;color:#6b4a00;padding:12px;border-radius:10px;margin-top:10px;font-size:15px">'
+         "<b>انتبه: لا تنشئ نفس المدرسة مرتين.</b><br>على المنصة مدرسة مسجّلة باسم %s.<br>"
+         "إذا هي مدرستك، لا تنشئ مدرسة جديدة: المدرسة الجديدة تطلع فارغة ومنفصلة، وما بيها طلاب مدرستك ولا الكادر. "
+         "ادخل لمدرستك من تطبيق تكامل برقم المدرسة، وإذا ما تعرفه اسأل مدير المدرسة أو مطوّر المنصة.<br><br>"
+         "<b>إذا هي مدرسة ثانية</b> اكتب 1 بالمربع تحت واضغط Enter. <b>وإذا هي مدرستك</b> اضغط Enter بدون ما تكتب شي.</div>"
+         % " و".join("«%s»" % _esc(n) for n in names[:3]))
+    try:
+        a = input("مدرسة ثانية؟ اكتب 1: ").strip()
+    except Exception:
+        a = ""
+    if a in ("1", "١"):
+        st["dupOk"] = st.get("name", "")
+        save(st)
+        return True
+    show(st, extra='<div style="background:#e8f6ee;color:#14532d;padding:12px;border-radius:10px;margin-top:10px">'
+         "تمام، ما انسوّت مدرسة جديدة. ادخل لمدرستك من تطبيق تكامل برقم المدرسة.</div>")
+    return False
+
+
 def main():
     st = load()
     # 16 كانون الأول: لؤي طلب أول ما المدير يضغط ▶ يطلب منه اختيار الحساب مباشرة، قبل أي شي ثاني
@@ -945,6 +1008,9 @@ def main():
     if not st.get("code"):
         st["name"] = typed or st.get("name", "")
     st.setdefault("done", [])
+    if not st.get("projectId") and not st.get("code") and st.get("name") and st.get("dupOk") != st.get("name"):
+        if not _dup_ok(st):
+            return
     if st.get("push") == "center" and "push" in st["done"]:
         st["done"].remove("push")
     show(st, "project")

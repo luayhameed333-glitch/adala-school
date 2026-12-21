@@ -3203,6 +3203,32 @@ A.bhKind = k => {
   function lsGet(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   function h(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  // 21 كانون الأول: نفس المدرسة تنسوّى مرتين (نصب الحرية 21 و23 و24). نقارن الأسماء بعد شيل الكلمات العامة (مدرسة، ثانوية، للبنين...)
+  var DUPW = ['مدرسه', 'مدارس', 'ثانويه', 'اعداديه', 'متوسطه', 'ابتداييه', 'روضه', 'بنين', 'بنات', 'لبنين', 'لبنات', 'مختلطه', 'مسائيه', 'صباحيه', 'نموذجيه', 'اهليه', 'حكوميه'];
+  function nCore(t) {
+    t = String(t || '').replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+      .replace(/[^\u0621-\u064Aa-zA-Z0-9]+/g, ' ').toLowerCase();
+    return t.split(' ').filter(Boolean).map(function (w) { return w.length > 3 && /^(ال|لل)/.test(w) ? w.slice(2) : w; }).filter(function (w) { return DUPW.indexOf(w) < 0; });
+  }
+  function simName(a, b) {
+    var A = nCore(a), B = nCore(b);
+    if (!A.length || !B.length) return false;
+    var x = A.length <= B.length ? A : B, y = x === A ? B : A;
+    return x.every(function (w) { return y.indexOf(w) >= 0; }) && (x.length === y.length || x.join('').length >= 4);
+  }
+  function stuOf(r) { var t = r && r.p && r.p.st; return t ? (t.stu || 0) : 0; }
+  function stfOf(r) { var t = r && r.p && r.p.st; return t ? (t.stf || 0) : 0; }
+  function dupTag(r) {
+    var others = (cur.rows || []).filter(function (o) { return o.code !== r.code && simName(r.name, o.name); });
+    if (!others.length) return '';
+    var grp = others.concat([r]).sort(function (a, b) { return stuOf(b) - stuOf(a) || stfOf(b) - stfOf(a) || ((a.s && a.s.at) || 0) - ((b.s && b.s.at) || 0); });
+    var real = grp[0];
+    if (stuOf(real) > 0) {
+      if (real === r) return '<span class="tag ok">الأصلية: بيها طلاب، لا تحذفها</span>';
+      return '<span class="tag" style="background:#fdecea;color:#a3261a">⚠ نسخة مكررة من رقم ' + h(real.code) + '</span>';
+    }
+    return '<span class="tag warn" style="background:#fff3b0;color:#8a6d00">اسمها يشبه رقم ' + h(others.map(function (o) { return o.code; }).join('، ')) + '</span>';
+  }
   function fv(v) {
     if (!v) return undefined;
     if ('stringValue' in v) return v.stringValue;
@@ -3352,6 +3378,7 @@ A.bhKind = k => {
     if (ok) bits.push('<span class="tag ok">✓ مؤكدة</span>');
     if (!ok && !nameOk(r.name)) bits.push('<span class="tag warn" style="background:#fff3b0;color:#8a6d00">⚠ اسم غريب</span>');
     if (r.isNew) bits.push('<span class="tag pri">جديدة</span>');
+    var dt = dupTag(r); if (dt) bits.push(dt);
     var p = r.p || {}, st = p.st, line = [];
     if (st) {
       line.push('طلاب ' + (st.stu || 0), 'كادر ' + (st.stf || 0), 'صفوف ' + (st.cls || 0));
@@ -3476,6 +3503,21 @@ A.bhKind = k => {
       try { await enhance(false); } catch (e) {}
       return r;
     };
+    // حماية: قبل حذف مدرسة بيها طلاب أو أكثر من مدير واحد، سؤال واضح زيادة (الحذف يخفيها عن كادرها وأولياء الأمور)
+    if (A.devDel && !A.devDel.__dupg) {
+      var _dd = A.devDel;
+      A.devDel = async function (code) {
+        try {
+          var r = (cur.rows || []).filter(function (x) { return x.code === String(code); })[0];
+          if (r && (stuOf(r) > 0 || stfOf(r) > 1)) {
+            var ok = await confirmBox('انتبه: مدرسة رقم ' + code + ' «' + r.name + '» بيها ' + stuOf(r) + ' طالب و' + stfOf(r) + ' من الكادر.\nهذه مدرسة شغالة، مو نسخة مكررة. إذا انحذفت، كادرها وأولياء الأمور ما يكدرون يفتحوها.\nمتأكد تريد تحذفها؟', { ok: 'نعم، احذفها', danger: true });
+            if (!ok) return;
+          }
+        } catch (e) {}
+        return _dd.apply(this, arguments);
+      };
+      A.devDel.__dupg = 1;
+    }
     A.devStatusRefresh = function () { enhance(true).catch(function () { toast('تعذّر تحديث الحالة', 'bad'); }); };
     A.devFilt = function (f) {
       cur.filt = f;
@@ -3509,9 +3551,12 @@ A.bhKind = k => {
   }
 
   /* ---- 1) تنبيه المطور بالمدارس الجديدة: يفحص السجل المركزي لما ينفتح التطبيق، وكل 10 دقايق وهو مفتوح ---- */
-  function showNote(fresh) {
+  function showNote(fresh, live) {
     var title = fresh.length > 1 ? fresh.length + ' مدارس جديدة على منصة تكامل' : 'مدرسة جديدة على منصة تكامل';
-    var body = fresh.slice(0, 5).map(function (s) { return 'رقم ' + s.code + ': ' + s.name; }).join('\n');
+    var body = fresh.slice(0, 5).map(function (s) {
+      var like = (live || []).filter(function (o) { return o.code !== s.code && simName(s.name, o.name); }).map(function (o) { return o.code; });
+      return 'رقم ' + s.code + ': ' + s.name + (like.length ? ' (اسمها يشبه مدرسة رقم ' + like.join('، ') + ')' : '');
+    }).join('\n');
     var opt = { body: body, icon: 'icon-192.png', dir: 'rtl', lang: 'ar', tag: 'tk-dev-new', renotify: true, data: { url: './?devnew=1' } };
     try {
       if (navigator.serviceWorker && navigator.serviceWorker.controller) {
@@ -3533,7 +3578,7 @@ A.bhKind = k => {
         var fresh = live.filter(function (s) { return seen.indexOf(s.code) < 0; });
         if (!fresh.length) return;
         lsSet('tk_dev_seenn', seen.concat(fresh.map(function (s) { return s.code; })));
-        showNote(fresh);
+        showNote(fresh, live);
       }).catch(function () { lsSet('tk_dev_wt', 0); });
     } catch (e) {}
   }
