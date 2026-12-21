@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.tkamuledu.app",
+    "sha256_cert_fingerprints": ["2A:A1:FD:82:49:8D:E0:26:2C:3B:06:3C:97:6F:B9:73:C4:0B:83:AC:53:E9:9B:57:F7:EA:84:7A:E1:CF:DD:79"]
+  }
+}]
