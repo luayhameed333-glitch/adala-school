@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">تكامل</string>
+    <string name="shortcut_webview">فتح بدون Chrome</string>
+    <string name="shortcut_webview_long">فتح تكامل بدون Chrome</string>
+    <string name="opening">جاري فتح المنصة…</string>
+    <string name="offline_title">ما گدرنا نفتح المنصة</string>
+    <string name="offline_body">تأكد من الإنترنت وحاول مرة ثانية.</string>
+    <string name="retry">إعادة المحاولة</string>
+    <string name="saved_downloads">انحفظ الملف بالتنزيلات</string>
+    <string name="share_title">مشاركة أو حفظ</string>
+    <string name="no_app">ما لگينا تطبيق يفتح هذا الرابط</string>
+    <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://tkamuledu.com\"}}]</string>
+</resources>
