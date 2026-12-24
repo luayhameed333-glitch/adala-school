@@ -5970,7 +5970,7 @@ A.bhKind = k => {
       return r;
     };
     o.del = async function (c, id) {
-      var sc = c === "announcements" ? annScopeOf(id) : null;
+      var sc = c === "announcements" ? (annScopeOf(id) || (isManager() ? ["all"] : null)) : null;
       var r = await _del.apply(this, arguments);
       if (sc) annMark(sc);
       return r;
@@ -5979,7 +5979,7 @@ A.bhKind = k => {
       var sc = [];
       (ops || []).forEach(function (op) {
         if (!op || op.c !== "announcements") return;
-        var s = op.op === "set" ? op.data && op.data.scope : op.op === "del" ? annScopeOf(op.id) : null;
+        var s = op.op === "set" ? op.data && op.data.scope : op.op === "del" ? (annScopeOf(op.id) || (isManager() ? ["all"] : null)) : null;
         if (Array.isArray(s)) sc.push.apply(sc, s);
       });
       var r = await _batch.apply(this, arguments);
