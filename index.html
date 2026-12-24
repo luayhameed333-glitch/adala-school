@@ -6,6 +6,9 @@
   var L = localStorage, u = new URL(location.href), q = u.searchParams;
   var nf = q.get('nf') === '1';
   if (nf) { q.delete('nf'); }
+  /* صفحة ولي الأمر: انفتح من إشعار؟ نجيب التبليغات من جديد. ورجوع من Google لتفعيل عداد الاستهلاك: نحفظ الرمز قبل ما ينشال من الرابط */
+  try { if (nf) sessionStorage.setItem('tk_from_nf', '1'); } catch (e) {}
+  try { var hs0 = location.hash; if (hs0 && (hs0.indexOf('tkdevtok=') >= 0 || hs0.indexOf('tkdeverr=') >= 0)) { var hp0 = new URLSearchParams(hs0.slice(1)); var up0 = JSON.parse(L.getItem('tk_use_pend') || 'null'); if (up0 && up0.n === hp0.get('st') && Date.now() - up0.at < 1200000) sessionStorage.setItem('tk_use_tok', JSON.stringify({ t: hp0.get('tkdevtok') || '', sc: hp0.get('sc') || '', st: hp0.get('st') })); } } catch (e) {}
   function norm(v){ v = String(v || '').trim(); return v === '1' ? 'adala' : v; }
   var saved = norm(L.getItem('tk_school') || '');
   if (!saved) { for (var i = 0; i < L.length; i++) { if ((L.key(i) || '').indexOf('adala_') === 0) { saved = 'adala'; break; } } }
@@ -5827,5 +5830,494 @@ A.bhKind = k => {
     } catch (e) {}
     return r;
   };
+})();
+/* ---------- تقليل قراءات قاعدة البيانات + عداد الاستهلاك ----------
+   1) صفحة ولي الأمر: قائمة الصفوف تنحفظ بالموبايل يوم كامل، والتبليغات تنحفظ وتنقرا من جديد بس لمن
+      ينضاف أو ينحذف تبليغ يخص الطالب (علامة بملف الطالب أو بإعدادات المدرسة)، أو بعد 6 ساعات، أو لمن ينفتح من إشعار.
+      وملف الطالب الي انقرا بقائمة الطلاب ما ينقرا مرة ثانية إذا انفتحت صفحته خلال دقيقة.
+   2) عداد: كل موبايل يحسب قراءاته وكتاباته على قاعدة مدرسته، ويرسلها للمشروع المركزي (usage) كل كم ساعة.
+      موبايلات الكادر كلها تحسب، وموبايلات أولياء الأمور عيّنة 1 من كل 10 (تنضرب ×10). ما يقرا شي حتى يحسب.
+      الأرقام تطلع ببوابة المطور ← لوحة المنصة ← «استهلاك قواعد بيانات المدارس». */
+(function () {
+  var H = 3600000, DAYMS = 86400000;
+  var ANN_TTL = 6 * H, CLS_TTL = 24 * H, MEMO_MS = 60000;
+  var schoolKey = function () { return String(typeof SCHOOL_CODE !== "undefined" && SCHOOL_CODE || "x"); };
+  var mkKey = function (s) { return String(s).replace(/\./g, "_"); };
+
+  /* ===== 1) قائمة الصفوف بالموبايل ===== */
+  var CLS_K = function () { return "tk_cls_" + schoolKey(); };
+  var _lc = loadClasses;
+  loadClasses = async function () {
+    var r = await _lc.apply(this, arguments);
+    try { if (Array.isArray(S.classes) && S.classes.length) LS.set(CLS_K(), { at: now(), l: S.classes }); } catch (e) {}
+    return r;
+  };
+  function preCls() {
+    try {
+      if (S.classes && S.classes.length) return;
+      var c = LS.get(CLS_K(), null);
+      if (c && Array.isArray(c.l) && c.l.length && now() - c.at < CLS_TTL) S.classes = c.l;
+    } catch (e) {}
+  }
+  ["parentGate", "child", "grades", "tables", "monthly", "pcal", "counsel"].forEach(function (k) {
+    var f = VIEWS[k];
+    if (typeof f !== "function") return;
+    VIEWS[k] = function () { preCls(); return f.apply(this, arguments); };
+  });
+
+  /* ===== إعدادات المدرسة: نعرف متى انقرت آخر مرة ===== */
+  var _ls = loadSchool;
+  loadSchool = async function () {
+    var r = await _ls.apply(this, arguments);
+    S.__schAt = now();
+    return r;
+  };
+
+  /* ===== ملف الطالب: نذكر آخر نسخة انقرت (دقيقة وحدة) ===== */
+  S.__stuMemo = S.__stuMemo || {};
+  function memoPut(code, d) { try { if (d) S.__stuMemo[code] = { t: now(), j: JSON.stringify(d) }; } catch (e) {} }
+  function memoGet(code) {
+    var m = S.__stuMemo[code];
+    if (!m || now() - m.t > MEMO_MS) return null;
+    try { return JSON.parse(m.j); } catch (e) { return null; }
+  }
+
+  /* ===== التبليغات بالموبايل ===== */
+  var FROM_NF = false;
+  try { FROM_NF = sessionStorage.getItem("tk_from_nf") === "1"; sessionStorage.removeItem("tk_from_nf"); } catch (e) {}
+  function annSig(st) {
+    var mk = (S.school && S.school.annMk) || {};
+    return JSON.stringify([st.cls, st.sec, mk.all || 0, mk[mkKey("c:" + st.cls)] || 0, mk[mkKey("s:" + st.cls + "|" + st.sec)] || 0, st.annMk || 0]);
+  }
+  var ANN_K = function (code) { return "tk_ann_" + schoolKey() + "_" + code; };
+  async function parentAnn(code, st) {
+    var key = ANN_K(code), sig = annSig(st), c = null;
+    try { c = LS.get(key, null); } catch (e) {}
+    var fresh = c && Array.isArray(c.l) && c.sig === sig && now() - c.at < ANN_TTL;
+    var force = FROM_NF;
+    FROM_NF = false;
+    if (fresh && !force) {
+      var lim = now() - 30 * DAYMS;
+      return c.l.filter(function (a) { return a && a.at > lim; });
+    }
+    var f = ["all", "c:" + st.cls, "s:" + st.cls + "|" + st.sec];
+    var g = await DB.list("announcements", [["scope", "array-contains-any", f]]).catch(function () { return null; });
+    if (g === null) return c && Array.isArray(c.l) ? c.l : [];
+    try {
+      LS.set(key, {
+        sig: sig, at: now(),
+        l: g.sort(function (a, b) { return b.at - a.at; }).slice(0, 80).map(function (a) {
+          return { _id: a._id, text: a.text, title: a.title, subj: a.subj, at: a.at, byName: a.byName, scope: a.scope, kind: a.kind, date: a.date };
+        })
+      });
+    } catch (e) {}
+    return g;
+  }
+  childData = async function (code) {
+    if (!S.__schAt || now() - S.__schAt > 10 * 60000) await loadSchool().catch(function () {});
+    var e = memoGet(code) || await DB.get("students", code);
+    if (!e) return null;
+    syncKid(code, e);
+    if (!S.classes.length) { preCls(); if (!S.classes.length) await loadClasses().catch(function () {}); }
+    var g = await parentAnn(code, e);
+    return { s: e, ann: g };
+  };
+
+  /* ===== علامة «تبليغ جديد» لمن ينضاف أو ينحذف تبليغ ===== */
+  async function annMark(scopes) {
+    try {
+      scopes = (scopes || []).map(String).filter(Boolean);
+      if (!scopes.length || !S.me) return;
+      var t = now();
+      if (isManager()) {
+        var d = {};
+        scopes.forEach(function (s) { d["annMk." + mkKey(s)] = t; });
+        await DB.update("config", "school", d);
+        if (S.school) {
+          S.school.annMk = Object.assign({}, S.school.annMk || {});
+          scopes.forEach(function (s) { S.school.annMk[mkKey(s)] = t; });
+        }
+        return;
+      }
+      var codes = {};
+      for (var i = 0; i < scopes.length; i++) {
+        var s = scopes[i], l = [];
+        if (s === "all") l = await allStudents();
+        else if (s.indexOf("c:") === 0) l = await classStudents(s.slice(2));
+        else if (s.indexOf("s:") === 0) { var p = s.slice(2).split("|"); l = await sectionStudents(p[0], p.slice(1).join("|")); }
+        (l || []).forEach(function (x) { if (x && x.code) codes[x.code] = 1; });
+      }
+      var ops = Object.keys(codes).map(function (code) { return { op: "update", c: "students", id: code, data: { annMk: t } }; });
+      if (ops.length) await DB.batch(ops);
+    } catch (e) { console.warn("annMark", e); }
+  }
+  function annScopeOf(id) {
+    var a = S.annL && S.annL[id];
+    return a && Array.isArray(a.scope) ? a.scope : null;
+  }
+  function wrapDb(o) {
+    if (!o || o.__annWrap) return;
+    o.__annWrap = 1;
+    var _get = o.get, _set = o.set, _del = o.del, _batch = o.batch;
+    o.get = async function (c, id) {
+      var r = await _get.apply(this, arguments);
+      if (c === "students" && r) memoPut(id, r);
+      return r;
+    };
+    o.set = async function (c, id, data) {
+      var r = await _set.apply(this, arguments);
+      if (c === "announcements" && data && Array.isArray(data.scope)) annMark(data.scope);
+      return r;
+    };
+    o.del = async function (c, id) {
+      var sc = c === "announcements" ? annScopeOf(id) : null;
+      var r = await _del.apply(this, arguments);
+      if (sc) annMark(sc);
+      return r;
+    };
+    o.batch = async function (ops) {
+      var sc = [];
+      (ops || []).forEach(function (op) {
+        if (!op || op.c !== "announcements") return;
+        var s = op.op === "set" ? op.data && op.data.scope : op.op === "del" ? annScopeOf(op.id) : null;
+        if (Array.isArray(s)) sc.push.apply(sc, s);
+      });
+      var r = await _batch.apply(this, arguments);
+      if (sc.length) annMark(sc.filter(function (x, i) { return sc.indexOf(x) === i; }));
+      return r;
+    };
+  }
+  wrapDb(typeof LocalDB !== "undefined" ? LocalDB : null);
+  wrapDb(typeof FireDB !== "undefined" ? FireDB : null);
+
+  /* ===== 2) العداد ===== */
+  var U_K = "tk_use_q", U_LAST = "tk_use_last", U_OFF = "tk_use_off", U_SMP = "tk_use_smp";
+  function pday(t) {
+    try {
+      var s = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t || Date.now()));
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s.replace(/-/g, "");
+    } catch (e) {}
+    return new Date((t || Date.now()) - 8 * H).toISOString().slice(0, 10).replace(/-/g, "");
+  }
+  function sampled() {
+    var v = LS.get(U_SMP, null);
+    if (v !== 0 && v !== 1) { v = Math.random() < 0.1 ? 1 : 0; LS.set(U_SMP, v); }
+    return v === 1;
+  }
+  function staffOn() { try { return !!(FB.auth && FB.auth.currentUser); } catch (e) { return false; } }
+  function useOn() { return typeof DEMO !== "undefined" && !DEMO && !!(typeof SCHOOL_CODE !== "undefined" && SCHOOL_CODE); }
+  function add(kind, n) {
+    if (!useOn() || !(n > 0)) return;
+    var stf = staffOn();
+    if (kind === "r" && !stf && !sampled()) return;
+    if (kind !== "r" && !stf && !sampled()) return;
+    var q = LS.get(U_K, {}) || {};
+    var k = schoolKey() + "_" + pday();
+    var e = q[k] || (q[k] = { s: schoolKey(), d: pday(), rs: 0, rp: 0, w: 0, dl: 0 });
+    if (kind === "r") e[stf ? "rs" : "rp"] += n;
+    else if (kind === "w") e.w += stf ? n : n * 10;
+    else if (kind === "dl") e.dl += stf ? n : n * 10;
+    LS.set(U_K, q);
+  }
+  var FREE = { config: 1, classes: 1, announcements: 1, timetables: 1 };
+  function ruleCost(c, op) {
+    if (!staffOn() || FREE[c]) return 0;
+    if (c === "students" && op === "get") return 0;
+    return 1;
+  }
+  var _fg = FireDB.get, _fl = FireDB.list;
+  FireDB.get = async function (c) {
+    var r = await _fg.apply(this, arguments);
+    try { add("r", 1 + ruleCost(c, "get")); } catch (e) {}
+    return r;
+  };
+  FireDB.list = async function (c) {
+    var r = await _fl.apply(this, arguments);
+    try { add("r", Math.max(1, (r || []).length) + ruleCost(c, "list")); } catch (e) {}
+    return r;
+  };
+  var _ss = serverSection;
+  serverSection = async function () {
+    var r = await _ss.apply(this, arguments);
+    try { add("r", Math.max(1, (r || []).length) + 1); } catch (e) {}
+    return r;
+  };
+  if (typeof tkpFs === "function") {
+    var _tf = tkpFs;
+    tkpFs = async function (path, body, method) {
+      var r = await _tf.apply(this, arguments);
+      try {
+        if (method === "DELETE") add("dl", 1);
+        else if (/:runQuery$/.test(path)) add("r", Math.max(1, (Array.isArray(r) ? r : []).filter(function (x) { return x && x.document; }).length) + 1);
+        else if (/:batchGet$/.test(path)) add("r", Math.max(1, (Array.isArray(r) ? r : []).length));
+      } catch (e) {}
+      return r;
+    };
+  }
+  var _rc = rawCommit;
+  rawCommit = function (ops, db) {
+    var p = _rc.apply(this, arguments);
+    p.then(function () {
+      try {
+        if (db && FB.db && db !== FB.db && !(FB.slots && Object.keys(FB.slots).some(function (k) { return FB.slots[k].db === db; }))) return;
+        var w = 0, d = 0;
+        (ops || []).forEach(function (o) { if (o.op === "del") d++; else w++; });
+        add("w", w); add("dl", d);
+        if (w + d) add("r", ruleCost("x", "w") ? Math.ceil((w + d) / 400) : 0);
+      } catch (e) {}
+    }, function () {});
+    return p;
+  };
+
+  var flushing = false;
+  async function flush(force) {
+    if (flushing || !useOn() || !navigator.onLine) return;
+    var q = LS.get(U_K, {}) || {};
+    var keys = Object.keys(q);
+    if (!keys.length) return;
+    var gap = staffOn() ? 2 * H : 3 * H;
+    if (!force && now() - (LS.get(U_LAST, 0) || 0) < gap) return;
+    if (!force && now() - (LS.get(U_OFF, 0) || 0) < DAYMS) return;
+    flushing = true;
+    try {
+      var c = await centerInit();
+      if (!c.auth || !c.auth.currentUser) return;
+      LS.set(U_LAST, now());
+      var nm = "";
+      try { nm = String(LS.get("tk_name_" + schoolKey(), "") || (typeof schoolName === "function" ? schoolName() : "") || "").slice(0, 80); } catch (e) {}
+      for (var i = 0; i < keys.length; i++) {
+        var e = q[keys[i]];
+        if (!e || !e.s || !e.d) continue;
+        var data = { s: e.s, d: e.d, at: Date.now() };
+        if (e.s === schoolKey() && nm) data.n = nm;
+        ["rs", "w", "dl"].forEach(function (f) { if (e[f] > 0) data[f] = FB.fs.increment(Math.round(e[f])); });
+        if (e.rp > 0) data.rp = FB.fs.increment(Math.round(e.rp * 10));
+        await FB.fs.setDoc(FB.fs.doc(c.db, "usage", e.s + "_" + e.d), data, { merge: true });
+        var cur = LS.get(U_K, {}) || {};
+        var c2 = cur[keys[i]];
+        if (c2) {
+          ["rs", "rp", "w", "dl"].forEach(function (f) { c2[f] = Math.max(0, (c2[f] || 0) - (e[f] || 0)); });
+          if (!c2.rs && !c2.rp && !c2.w && !c2.dl) delete cur[keys[i]];
+          LS.set(U_K, cur);
+        }
+      }
+    } catch (err) {
+      if (/permission/i.test(String(err && (err.code || err.message) || ""))) LS.set(U_OFF, now());
+      // ما ينرسل؟ نخلي الأرقام لحد المرة الجاية، ونحذف الأيام الأقدم من 3 أيام
+      try {
+        var cur2 = LS.get(U_K, {}) || {}, lim = pday(now() - 3 * DAYMS);
+        Object.keys(cur2).forEach(function (k) { if (cur2[k] && cur2[k].d < lim) delete cur2[k]; });
+        LS.set(U_K, cur2);
+      } catch (e2) {}
+    } finally {
+      flushing = false;
+    }
+  }
+  if (typeof window !== "undefined") {
+    setTimeout(function () { flush(false); }, 20000);
+    setInterval(function () { flush(false); }, 15 * 60000);
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") flush(false); });
+  }
+
+  /* ===== بوابة المطور: «استهلاك قواعد بيانات المدارس» ===== */
+  var CC = typeof CENTER_CONFIG !== "undefined" && CENTER_CONFIG || {};
+  var CPID = CC.projectId || "tkamul-center";
+  var RAPI = "https://firebaserules.googleapis.com/v1/projects/" + CPID;
+  var UMARK = "tkamul-usage v1", DXMARK = "tkamul-devx v1";
+  var OAUTH_CLIENT = "1037696234482-6ft7bpjrd8rachdq0p0t1skcn6vmv0cf.apps.googleusercontent.com";
+  var OAUTH_REDIRECT = "https://tkamuledu.com/setup.html";
+  var LIMIT = 50000;
+  var RULES = ["",
+    "    // ===== " + UMARK + ": عداد استهلاك قواعد بيانات المدارس (تكتبه موبايلات التطبيق، ويقرأه المطور فقط). إضافة فقط =====",
+    "    function tkuC(n, k) { return !(k in n) || (n[k] is int && n[k] >= 0 && n[k] <= 500000); }",
+    "    function tkuU(n, o, k) { return !(k in n) || (n[k] is int && n[k] >= o.get(k, 0) && n[k] - o.get(k, 0) <= 500000); }",
+    "    function tkuDoc(id, n) {",
+    "      return n.keys().hasOnly(['s', 'd', 'n', 'rs', 'rp', 'w', 'dl', 'at'])",
+    "        && n.s is string && n.s.size() > 0 && n.s.size() <= 16",
+    "        && n.d is string && n.d.size() == 8 && id == n.s + '_' + n.d",
+    "        && (!('n' in n) || (n.n is string && n.n.size() <= 80))",
+    "        && n.at is int;",
+    "    }",
+    "    match /usage/{id} {",
+    "      allow get, list: if tkdxDev();",
+    "      allow create: if request.auth != null && id.size() <= 40 && tkuDoc(id, request.resource.data)",
+    "        && tkuC(request.resource.data, 'rs') && tkuC(request.resource.data, 'rp') && tkuC(request.resource.data, 'w') && tkuC(request.resource.data, 'dl');",
+    "      allow update: if request.auth != null && tkuDoc(id, request.resource.data)",
+    "        && tkuU(request.resource.data, resource.data, 'rs') && tkuU(request.resource.data, resource.data, 'rp')",
+    "        && tkuU(request.resource.data, resource.data, 'w') && tkuU(request.resource.data, resource.data, 'dl');",
+    "    }",
+    "    // ===== نهاية " + UMARK + " =====", ""].join("\n");
+  function hx(s) { return typeof esc === "function" ? esc(s) : String(s == null ? "" : s); }
+  function q1(s) { return document.querySelector(s); }
+  function rnd16() { var a = new Uint8Array(16); crypto.getRandomValues(a); return Array.prototype.map.call(a, function (x) { return ("0" + x.toString(16)).slice(-2); }).join(""); }
+  function fmtN(n) { try { return Math.round(n).toLocaleString("en-US"); } catch (e) { return String(Math.round(n)); } }
+  async function devSess() {
+    if (!S.devOk || !S.devH) throw new Error("nodev");
+    var c = await centerInit();
+    var u = c.auth && c.auth.currentUser;
+    if (!u) throw new Error("noauth");
+    var k = u.uid + "|" + String(S.devH).slice(0, 10);
+    var m = LS.get("tk_dx_sess", null);
+    if (m && m.k === k && Date.now() - m.at < 21600000) return c;
+    await FB.fs.setDoc(FB.fs.doc(c.db, "devsess", u.uid), { dk: S.devH, at: FB.fs.serverTimestamp() });
+    LS.set("tk_dx_sess", { k: k, at: Date.now() });
+    return c;
+  }
+  function bar(n) {
+    var p = Math.min(100, Math.round(n * 100 / LIMIT));
+    var col = p >= 90 ? "var(--bad,#c0392b)" : p >= 60 ? "var(--warn,#d68910)" : "var(--ok,#1f8a4c)";
+    return "<div style=\"height:8px;border-radius:6px;background:var(--line,#e3e5ef);overflow:hidden;margin-top:4px\"><div style=\"height:100%;width:" + p + "%;background:" + col + "\"></div></div>";
+  }
+  async function loadUse() {
+    var c;
+    try { c = await devSess(); } catch (e) { return "<div class=\"alert bad\">ادخل بوابة المطور أول.</div>"; }
+    var t0 = pday(), t1 = pday(Date.now() - DAYMS);
+    var snap;
+    try {
+      snap = await FB.fs.getDocs(FB.fs.query(FB.fs.collection(c.db, "usage"), FB.fs.where("d", "in", [t0, t1])));
+    } catch (e) {
+      if (/permission/i.test(String(e && (e.code || e.message) || ""))) return setupHTML();
+      return "<div class=\"alert bad\">ما گدرت أقرا العداد: " + hx(e && e.message || e) + "</div>";
+    }
+    var by = {};
+    snap.docs.forEach(function (d) {
+      var x = d.data(), o = by[x.s] || (by[x.s] = { s: x.s, n: "", t: null, y: null });
+      if (x.n) o.n = x.n;
+      var v = { r: (x.rs || 0) + (x.rp || 0), rs: x.rs || 0, rp: x.rp || 0, w: x.w || 0, dl: x.dl || 0, at: x.at || 0 };
+      if (x.d === t0) o.t = v; else o.y = v;
+    });
+    var list = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return ((b.t || b.y || {}).r || 0) - ((a.t || a.y || {}).r || 0); });
+    var head = "<p class=\"muted small\" style=\"margin:4px 0 8px\">الحد المجاني لكل مدرسة 50,000 قراءة باليوم، ويرجع من الصفر الساعة 11 الصبح بتوقيت بغداد. «اليوم» يبدي من الساعة 11 الصبح.</p>";
+    if (!list.length) return head + "<div class=\"muted\">ماكو أرقام بعد. الموبايلات ترسل أرقامها كل ساعتين لثلاث ساعات، بعد ما تتحدث للنسخة الجديدة.</div>" + reloadBtn();
+    var rows = list.map(function (o) {
+      var t = o.t || { r: 0, rs: 0, rp: 0, w: 0 }, y = o.y;
+      return "<div style=\"padding:10px 0;border-top:1px solid var(--line,#e3e5ef)\"><div class=\"row nw\" style=\"justify-content:space-between;gap:8px\"><b>" + hx(o.n || ("مدرسة " + o.s)) + " <small class=\"muted\">#" + hx(o.s) + "</small></b><b dir=\"ltr\">" + fmtN(t.r) + "</b></div>"
+        + bar(t.r)
+        + "<small class=\"muted\" style=\"display:block;margin-top:4px\">اليوم: الكادر " + fmtN(t.rs) + " · أولياء الأمور " + fmtN(t.rp) + " · كتابات " + fmtN(t.w) + (y ? " — أمس: " + fmtN(y.r) + " قراءة" : "") + "</small></div>";
+    }).join("");
+    return head + rows + "<p class=\"hint\" style=\"margin-top:8px\">تقدير من عدّ حقيقي: كل موبايلات الكادر، وعيّنة 1 من كل 10 موبايلات أولياء أمور (ينضرب ×10). يشمل بس الموبايلات اللي تحدّثت، فالرقم الحقيقي ممكن أكثر شوية.</p>" + reloadBtn();
+  }
+  function reloadBtn() {
+    return "<div class=\"btns\" style=\"margin-top:8px\"><button class=\"btn sm\" onclick=\"A.useReload()\">" + (typeof icon === "function" ? icon("refresh", "sm") : "") + "تحديث</button></div>";
+  }
+  function setupHTML() {
+    return "<div class=\"alert warn\" style=\"margin:6px 0\">العداد يحتاج تفعيل مرة وحدة: تدخل بحساب Google مالك المشروع المركزي tkamul-center، وأضيف قاعدة صغيرة تسمح للموبايلات تكتب أرقامها، وتخلي القراءة إلك بس. ما تتغير أي قاعدة ثانية.</div>"
+      + "<button class=\"btn pri block\" id=\"useSetB\" onclick=\"A.useSetup()\">" + (typeof icon === "function" ? icon("key", "sm") : "") + "تفعيل العداد</button>";
+  }
+  A.useReload = function () {
+    var box = q1("#dx_use");
+    if (!box) return;
+    box.innerHTML = typeof loadingHTML === "function" ? loadingHTML() : "...";
+    loadUse().then(function (h) { if (box.isConnected) box.innerHTML = h; }).catch(function (e) { if (box.isConnected) box.innerHTML = "<div class=\"alert bad\">" + hx(e && e.message || e) + "</div>"; });
+  };
+  A.useSetup = async function () {
+    if (!S.devOk || !S.devH) return;
+    if (!(await confirmBox("راح أفتح حساب Google حتى أضيف قاعدة العداد للمشروع المركزي tkamul-center. اختار حساب مالك المشروع.", { ok: "متابعة" }))) return;
+    var n = rnd16();
+    LS.set("tk_use_pend", { n: n, h: S.devH, at: Date.now() });
+    var p = new URLSearchParams({
+      client_id: OAUTH_CLIENT, redirect_uri: OAUTH_REDIRECT, response_type: "token",
+      scope: "https://www.googleapis.com/auth/cloud-platform", include_granted_scopes: "true",
+      prompt: "select_account", state: "tkdev." + (location.origin === "https://tkamuledu.com" ? "t" : "g") + "." + n
+    });
+    location.href = "https://accounts.google.com/o/oauth2/v2/auth?" + p.toString();
+  };
+  function insertRules(src, block) {
+    var m = /match\s+\/databases\/\{(\w+)\}\/documents\s*\{/.exec(src);
+    if (!m) throw new Error("nomatch");
+    var i = m.index + m[0].length, n = src.length, depth = 1;
+    while (i < n) {
+      var ch = src[i], nx = src[i + 1];
+      if (ch === "/" && nx === "/") { var e = src.indexOf("\n", i); i = e < 0 ? n : e + 1; continue; }
+      if (ch === "/" && nx === "*") { var e2 = src.indexOf("*/", i + 2); i = e2 < 0 ? n : e2 + 2; continue; }
+      if (ch === "\"" || ch === "'") { var qc = ch; i++; while (i < n && src[i] !== qc) { if (src[i] === "\\") i++; i++; } i++; continue; }
+      if (ch === "{") depth++;
+      else if (ch === "}") { depth--; if (depth === 0) break; }
+      i++;
+    }
+    if (depth !== 0 || i >= n) throw new Error("braces");
+    var b = block.replace(/\$\(database\)/g, function () { return "$(" + m[1] + ")"; });
+    var before = src.slice(0, i).replace(/[ \t]*$/, "");
+    return before + (before.slice(-1) === "\n" ? "" : "\n") + b + "  " + src.slice(i);
+  }
+  async function rapi(tok, method, url, body) {
+    var r = await fetch(url, { method: method, headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+    var j = await r.json().catch(function () { return {}; });
+    if (!r.ok) { var e = new Error(j.error && j.error.message || "http " + r.status); e.status = r.status; throw e; }
+    return j;
+  }
+  async function deployUse(tok, say) {
+    say("أقرا قواعد المشروع المركزي…");
+    var rel = await rapi(tok, "GET", RAPI + "/releases/cloud.firestore");
+    var rs = await rapi(tok, "GET", "https://firebaserules.googleapis.com/v1/" + rel.rulesetName);
+    var files = rs.source && rs.source.files || [];
+    var all = files.map(function (f) { return String(f.content || ""); }).join("\n");
+    if (all.indexOf(UMARK) >= 0) return "already";
+    if (all.indexOf(DXMARK) < 0) throw new Error("لوحة المنصة مو مفعّلة بعد. فعّلها أول من قسم «إعلان لكل المدارس».");
+    var fi = files.findIndex(function (f) { return /match\s+\/databases\/\{\w+\}\/documents/.test(String(f.content || "")); });
+    if (fi < 0) throw new Error("ما لگيت قسم القواعد الأساسي، ما غيّرت شي");
+    say("أضيف قاعدة العداد…");
+    var nf = files.map(function (f, i) { return { name: f.name, content: i === fi ? insertRules(String(f.content), RULES) : f.content }; });
+    var created = await rapi(tok, "POST", RAPI + "/rulesets", { source: { files: nf } });
+    say("أفعّلها…");
+    await rapi(tok, "PATCH", RAPI + "/releases/cloud.firestore", { release: { name: "projects/" + CPID + "/releases/cloud.firestore", rulesetName: created.name } });
+    LS.set("tk_use_prev", { rs: rel.rulesetName, at: Date.now() });
+    return "done";
+  }
+  // رجوع من Google (الرمز انحفظ بأول الصفحة قبل ما ينشال من الرابط)
+  (function useReturn() {
+    var raw = null;
+    try { raw = sessionStorage.getItem("tk_use_tok"); sessionStorage.removeItem("tk_use_tok"); } catch (e) {}
+    var pend = LS.get("tk_use_pend", null);
+    if (pend && Date.now() - pend.at > 1200000) { LS.del("tk_use_pend"); pend = null; }
+    if (!raw) return;
+    LS.del("tk_use_pend");
+    var p = null;
+    try { p = JSON.parse(raw); } catch (e) {}
+    if (!p || !pend || pend.n !== p.st) return;
+    setTimeout(async function () {
+      S.devOk = 1;
+      S.devH = pend.h;
+      if (!p.t || !/cloud-platform/.test(p.sc || "")) { toast("ما اكتمل الدخول بحساب Google، ما تغيّر شي", "bad"); return; }
+      var lines = [];
+      openModal("تفعيل عداد الاستهلاك", "<div id=\"usePr\" style=\"line-height:2\"></div><div class=\"btns\" style=\"margin-top:10px\"><button class=\"btn block\" id=\"usePrB\" onclick=\"S.dxOpenUse=1;A.devPanel()\" disabled>رجوع لبوابة المطور</button></div>");
+      var say = function (t, tone) { lines.push("<div style=\"" + (tone === "ok" ? "color:var(--ok,#1f8a4c)" : tone === "bad" ? "color:var(--bad,#c0392b)" : "") + "\">" + t + "</div>"); var b = q1("#usePr"); if (b) b.innerHTML = lines.join(""); };
+      try {
+        var r = await deployUse(p.t, say);
+        say(r === "already" ? "✓ مفعّل من قبل، ما غيّرت شي." : "✓ تم التفعيل. الأرقام تبدي توصل خلال ساعتين لثلاث ساعات من الموبايلات اللي تحدّثت.", "ok");
+        LS.del(U_OFF);
+      } catch (e) {
+        if (e && (e.status === 403 || e.status === 401)) say("✗ الحساب الي اخترته ما عنده صلاحية على المشروع المركزي tkamul-center. جرّب مرة ثانية واختار حساب مالك المشروع. ما تغيّر شي.", "bad");
+        else say("✗ ما تم. ما تغيّر شي بالقواعد. السبب: " + hx(e && e.message || e), "bad");
+      }
+      var b = q1("#usePrB");
+      if (b) b.disabled = false;
+    }, 2600);
+  })();
+  function insertUseBox() {
+    var box = q1("#dxBox");
+    if (!box || q1("#dx_use") || !S.devOk) return;
+    var d = document.createElement("details");
+    d.setAttribute("data-k", "use");
+    d.innerHTML = "<summary>استهلاك قواعد بيانات المدارس</summary><div class=\"dxIn\" id=\"dx_use\"></div>";
+    box.appendChild(d);
+    d.addEventListener("toggle", function () { if (d.open && !d.dataset.done) { d.dataset.done = 1; A.useReload(); } });
+    if (S.dxOpenUse) {
+      S.dxOpenUse = 0;
+      d.open = true;
+      setTimeout(function () { try { d.scrollIntoView({ block: "start" }); } catch (e) {} }, 60);
+    }
+  }
+  if (typeof A !== "undefined" && typeof A.devPanel === "function") {
+    var _dp = A.devPanel;
+    A.devPanel = async function () {
+      var p = _dp.apply(this, arguments);
+      setTimeout(function () { try { insertUseBox(); } catch (e) {} }, 30);
+      var r = await p;
+      setTimeout(function () { try { insertUseBox(); } catch (e) {} }, 30);
+      return r;
+    };
+  }
+  try { window.__tkUse = { add: add, flush: flush, pday: pday, annMark: annMark, insertUseBox: insertUseBox, loadUse: loadUse }; } catch (e) {}
 })();
 boot(); </script> </body> </html> 
