@@ -6320,4 +6320,102 @@ A.bhKind = k => {
   }
   try { window.__tkUse = { add: add, flush: flush, pday: pday, annMark: annMark, insertUseBox: insertUseBox, loadUse: loadUse }; } catch (e) {}
 })();
+/* صفحات ولي الأمر ما تبقى على نسخة قديمة من ملف الطالب.
+   المشكلة: إذا قراءة ملف الطالب من السحابة تأخرت أكثر من 5 ثواني (إنترنت ضعيف أو شبكة تعرقل اتصال Firebase)،
+   المنصة تعرض النسخة المحفوظة بالموبايل من آخر زيارة، وما ترجع تحدّث الصفحة لمن يوصل الرد. فولي الأمر يشوف ملف قديم بدون الدرجات الجديدة،
+   وما ينحسب «اطّلع» عند المدرس.
+   التصليح (صفحات ولي الأمر بس، ملف الطالب بس):
+   1) نقرا من Firebase، وإذا ما رد خلال 2.5 ثانية نقرا نفس الملف بطريق ثاني مباشر (REST) ونعرض أول جواب يوصل من السحابة.
+   2) إذا الاثنين ما ردّوا خلال 15 ثانية نعرض النسخة المحفوظة مثل قبل، ولمن يوصل جواب السحابة وبيه تغيير، الصفحة تتحدث وحدها مرة وحدة.
+   نفس عدد القراءات تقريباً (قراءة ثانية بس لمن الأولى متأخرة). بوابات الإدارة والمدرسين ما تتغير. */
+(function () {
+  if (typeof FireDB === "undefined" || !FireDB || FireDB.__pfresh) return;
+  FireDB.__pfresh = 1;
+  var PV = { child: 1, grades: 1, monthly: 1, pcal: 1, counsel: 1, tables: 1, parentGate: 1 };
+  var REST_AFTER = 2500, GIVE_UP = 15000, REST_TIMEOUT = 13000;
+  function topNav() { try { return NAV[NAV.length - 1] || null; } catch (e) { return null; } }
+  function parentView() { var t = topNav(); return !!(t && PV[t[0]]); }
+  function dv(v) {
+    if (!v || typeof v !== "object") return null;
+    if ("stringValue" in v) return v.stringValue;
+    if ("integerValue" in v) return Number(v.integerValue);
+    if ("doubleValue" in v) return Number(v.doubleValue);
+    if ("booleanValue" in v) return v.booleanValue;
+    if ("nullValue" in v) return null;
+    if ("timestampValue" in v) return Date.parse(v.timestampValue);
+    if ("mapValue" in v) { var o = {}, f = v.mapValue.fields || {}; Object.keys(f).forEach(function (k) { o[k] = dv(f[k]); }); return o; }
+    if ("arrayValue" in v) return (v.arrayValue.values || []).map(dv);
+    if ("referenceValue" in v) return v.referenceValue;
+    if ("geoPointValue" in v) return v.geoPointValue;
+    if ("bytesValue" in v) return v.bytesValue;
+    return null;
+  }
+  function restGet(c, id) {
+    var cfg = (typeof FIREBASE_CONFIG !== "undefined" && FIREBASE_CONFIG) || null;
+    if (!cfg || !cfg.projectId || !cfg.apiKey || typeof fetch !== "function") return Promise.reject(new Error("no rest"));
+    var ac = typeof AbortController === "function" ? new AbortController() : null;
+    var t = setTimeout(function () { try { ac && ac.abort(); } catch (e) {} }, REST_TIMEOUT);
+    var u = "https://firestore.googleapis.com/v1/projects/" + encodeURIComponent(cfg.projectId) + "/databases/(default)/documents/" + c + "/" + encodeURIComponent(id) + "?key=" + encodeURIComponent(cfg.apiKey);
+    return fetch(u, ac ? { signal: ac.signal, cache: "no-store" } : { cache: "no-store" }).then(function (r) {
+      if (r.status === 404) return { d: null };
+      if (!r.ok) throw new Error("rest " + r.status);
+      return r.json().then(function (j) { var o = {}, f = (j && j.fields) || {}; Object.keys(f).forEach(function (k) { o[k] = dv(f[k]); }); return { d: o }; });
+    }).finally(function () { clearTimeout(t); });
+  }
+  /* أول جواب ناجح، أو خطأ إذا كلهم فشلوا أو خلص الوقت */
+  function firstOk(ps, ms) {
+    return new Promise(function (res, rej) {
+      var left = ps.length, done = false, last = null;
+      var t = setTimeout(function () { if (!done) { done = true; rej(new Error("slow")); } }, ms);
+      ps.forEach(function (p) {
+        p.then(function (v) { if (!done) { done = true; clearTimeout(t); res(v); } },
+          function (e) { last = e; if (--left === 0 && !done) { done = true; clearTimeout(t); rej(last || new Error("fail")); } });
+      });
+    });
+  }
+  var lastAuto = 0;
+  function sig(d) { try { return JSON.stringify(d); } catch (e) { return String(Math.random()); } }
+  function lateFix(shown, ps, nav) {
+    var s0 = sig(shown);
+    firstOk(ps, 60000).then(function (r) {
+      try { markStale(false); } catch (e) {}
+      if (sig(r.d) === s0) return;
+      try { S.__stuMemo = {}; } catch (e) {}
+      if (topNav() !== nav) return;
+      try { if (typeof MODAL !== "undefined" && MODAL.open) return; } catch (e) {}
+      if (Date.now() - lastAuto < 20000) return;
+      lastAuto = Date.now();
+      try { refresh(); } catch (e) {}
+    }, function () {});
+  }
+  var g0 = FireDB.get;
+  FireDB.get = async function (c, id) {
+    if (c !== "students" || !id || (typeof DEMO !== "undefined" && DEMO) || (typeof navigator !== "undefined" && navigator.onLine === false) || !parentView()) {
+      return g0.apply(this, arguments);
+    }
+    var self = this, args = arguments, ref = this.ref(c, id), nav = topNav();
+    var sdk = FB.fs.getDocFromServer(ref).then(function (s) { return { d: s.exists() ? s.data() : null }; });
+    var rest = new Promise(function (r) { setTimeout(r, REST_AFTER); }).then(function () { return restGet(c, id); });
+    sdk.catch(function () {}); rest.catch(function () {});
+    var r;
+    try {
+      r = await firstOk([sdk, rest], GIVE_UP);
+    } catch (e) {
+      /* السحابة ما ردّت: النسخة المحفوظة بالموبايل مثل قبل، والصفحة تتحدث وحدها لمن يوصل الرد */
+      var cached;
+      try {
+        var cs = await FB.fs.getDocFromCache(ref);
+        cached = cs.exists() ? cs.data() : null;
+      } catch (x) {
+        return g0.apply(self, args);
+      }
+      try { markStale(true); } catch (x) {}
+      lateFix(cached, [sdk, rest], nav);
+      return cached ? cleanDoc(c, cached) : null;
+    }
+    try { markStale(false); } catch (x) {}
+    return r.d ? cleanDoc(c, r.d) : null;
+  };
+  try { window.__tkPFresh = { dv: dv, firstOk: firstOk, restGet: restGet }; } catch (e) {}
+})();
 boot(); </script> </body> </html> 
